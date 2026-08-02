@@ -251,6 +251,8 @@ export default function AdmitCardsPage() {
                                     examTime={examTime}
                                     instructions={instructions}
                                     layoutType={layoutType}
+                                    schoolUser={schoolUser}
+                                    selectedTerm={selectedTerm}
                                 />
                             </div>
                         ))}
@@ -345,12 +347,12 @@ function SelectionStep({
                                         <button
                                             onClick={selectAll}
                                             disabled={filteredStudents.length === 0}
-                                            className="w-5 h-5 rounded border border-(--border) flex items-center justify-center bg-(--bg) mx-auto"
+                                            className="w-5 h-5 rounded border-2 border-(--primary) flex items-center justify-center bg-(--bg) mx-auto"
                                         >
                                             {selectedIds.size === filteredStudents.length && filteredStudents.length > 0 ? (
                                                 <Check size={14} className="text-(--primary)" />
                                             ) : (
-                                                <Square size={14} className="text-(--text-muted)" />
+                                                <Square size={14} className="text-transparent" />
                                             )}
                                         </button>
                                     </th>
@@ -491,15 +493,7 @@ function DesignStep({
                                 placeholder="e.g. Annual Exam 2025"
                             />
                         </div>
-                        <div className="space-y-1">
-                            <label className="text-[10px] font-bold text-(--text-muted) uppercase ml-1">Time Slot</label>
-                            <input
-                                type="time"
-                                value={examTime}
-                                onChange={e => setExamTime(e.target.value)}
-                                className="input w-full bg-(--bg-soft)"
-                            />
-                        </div>
+
                         <div className="space-y-1">
                             <label className="text-[10px] font-bold text-(--text-muted) uppercase ml-1">Instructions</label>
                             <textarea
@@ -536,6 +530,8 @@ function DesignStep({
                             examTime={examTime}
                             instructions={instructions}
                             layoutType={layoutType}
+                            schoolUser={schoolUser}
+                            selectedTerm={selectedTerm}
                         />
                     </div>
                 </div>
@@ -605,13 +601,14 @@ const renderBarcode = (text) => {
 
 function AdmitCard({
     student, schoolName, branchInfo, session, classNameId, sectionName,
-    examTitle, examTime, instructions, layoutType, className = ""
+    examTitle, examTime, instructions, layoutType, className = "", schoolUser, selectedTerm
 }) {
     if (!student) return null;
 
     const isSmall = layoutType === "10";
     const branchName = branchInfo?.name || "";
     const city = branchInfo?.city || "";
+    const logoSrc = schoolUser?.schoolId === "8eUiRXaIjLtMdg0wQ29P" ? "/rsis.png" : "/logo.png";
 
     const formatDate = (dateStr) => {
         if (!dateStr) return "TBA";
@@ -644,11 +641,14 @@ function AdmitCard({
         <div className={`admit-card-base ${className}`}>
             <div className="admit-card-inner-border" />
             <div className="admit-card-content">
-                <div className="text-center border-b border-black pb-1 mb-2 relative">
-                    <h3 className="text-[11px] font-bold uppercase text-black tracking-normal leading-none">{schoolName}</h3>
-                    <p className="text-[7px] font-bold text-gray-500 uppercase tracking-wide leading-none">{branchName} {city && `| ${city}`}</p>
-                    <div className="mt-1.5 inline-block px-3 py-0.5 bg-black border border-black rounded-sm max-w-[90%] truncate">
-                        <p className="text-[7px] font-bold text-white uppercase tracking-widest leading-none whitespace-nowrap overflow-hidden text-ellipsis">{examTitle || 'EXAMINATION HALL TICKET'}</p>
+                <div className="flex items-center border-b border-black pb-1 mb-2 relative">
+                    <img src={logoSrc} className="h-8 w-auto object-contain mr-1 ml-1 flex-shrink-0" alt="Logo" />
+                    <div className="flex-1 text-center">
+                        <h3 className="text-[11px] font-bold uppercase mb-0.5 text-black tracking-normal leading-none">{schoolName}</h3>
+                        <p className="text-[7px] font-semibold text-gray-600 uppercase tracking-normal leading-none">{schoolUser?.schoolAddress || "Main Campus"}</p>
+                        <div className="mt-1.5 inline-block px-3 py-0.5 bg-black border border-black rounded-sm max-w-[90%] truncate">
+                            <p className="text-[7px] font-bold text-white uppercase tracking-widest leading-none whitespace-nowrap overflow-hidden text-ellipsis">{examTitle || 'EXAMINATION HALL TICKET'}</p>
+                        </div>
                     </div>
                 </div>
 
@@ -670,8 +670,8 @@ function AdmitCard({
                                 </div>
                             </div>
                             <div className="flex flex-col">
-                                <span className="text-[5.5px] font-bold text-gray-500 uppercase tracking-wider">Schedule Time</span>
-                                <span className="text-[7.5px] font-bold text-black truncate">{formatTime(examTime)}</span>
+                                <span className="text-[5.5px] font-bold text-gray-500 uppercase tracking-wider">Exam Dates</span>
+                                <span className="text-[7.5px] font-bold text-black truncate">{formatDate(selectedTerm?.startDate)} → {formatDate(selectedTerm?.endDate)}</span>
                             </div>
                         </div>
 
@@ -724,7 +724,7 @@ function AdmitCard({
                                 <thead>
                                     <tr>
                                         <th className="w-1/3">Subject / Paper</th>
-                                        <th>Time / Session</th>
+                                        <th>Exam Dates</th>
                                         <th>Reporting</th>
                                         <th>Room</th>
                                     </tr>
@@ -732,13 +732,13 @@ function AdmitCard({
                                 <tbody>
                                     <tr>
                                         <td className="font-bold text-black uppercase truncate max-w-[120px]">{examTitle || 'Term Exam'}</td>
-                                        <td className="truncate max-w-[80px]">{formatTime(examTime)}</td>
+                                        <td className="truncate max-w-[120px]">{formatDate(selectedTerm?.startDate)} → {formatDate(selectedTerm?.endDate)}</td>
                                         <td>8:45 AM</td>
                                         <td>Exam Hall</td>
                                     </tr>
                                     <tr>
                                         <td className="text-gray-400">Next Scheduled Paper</td>
-                                        <td className="text-gray-400">{formatTime(examTime)}</td>
+                                        <td className="text-gray-400">{formatDate(selectedTerm?.startDate)} → {formatDate(selectedTerm?.endDate)}</td>
                                         <td className="text-gray-400">8:45 AM</td>
                                         <td className="text-gray-400">Exam Hall</td>
                                     </tr>
@@ -776,27 +776,19 @@ function AdmitCard({
                         </svg>
                     </div>
 
-                    <div className="text-[6px] font-bold text-gray-400 flex items-center gap-2">
+                    <div className="flex items-center gap-2">
                         <div>
-                            <p>Session: {session}</p>
-                            <p>ID: {student.uid.slice(-6).toUpperCase()}</p>
+                            <p className="text-[8px] font-bold text-gray-500 uppercase tracking-wider">Session: {session}</p>
                         </div>
                         <div className="border-l border-gray-200 pl-2">
                             {renderBarcode(student.appId)}
                         </div>
                     </div>
 
-                    <div className="flex gap-4 items-end">
-                        <div className="text-center flex flex-col items-center relative">
-                            <div className="w-12 border-t border-gray-400 mb-0.5"></div>
-                            <p className="text-[5.5px] font-bold text-black uppercase">Principal Sign</p>
-                        </div>
-                    </div>
+
                 </div>
 
-                <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 opacity-[0.02] rotate-[-25deg] pointer-events-none select-none text-black">
-                    <GraduationCap size={90} />
-                </div>
+
             </div>
         </div>
     );

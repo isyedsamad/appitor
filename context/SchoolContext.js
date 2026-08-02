@@ -244,6 +244,7 @@ export function SchoolProvider({ schoolId, children }) {
           uid: fbUser.uid,
           employeeId: userData.employeeId ? userData.employeeId : '',
           schoolId,
+          schoolAddress: schoolData.address,
           currentSession: sessionToUse,
           schoolName: schoolData.name,
           schoolCode: schoolData.code,

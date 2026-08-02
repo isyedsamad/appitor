@@ -396,7 +396,7 @@ export default function ExamReportsPage() {
         }
     };
 
-    const confirmDownload = () => {
+    const confirmDownload = async () => {
         const className = getClassName(filters.classId);
         const sectionName = getSectionName(filters.classId, filters.sectionId);
         const termName = terms.find(t => t.id === filters.termId)?.name || 'Term';
@@ -409,15 +409,22 @@ export default function ExamReportsPage() {
             return;
         }
 
-        generateReportPDF({
-            reports: reportsToPrint,
-            termName,
-            classSectionName: `${className} - ${sectionName}`,
-            session: sessionName,
-            branchInfo,
-            schoolUser,
-            options: pdfOptions
-        });
+        setLoading(true);
+        try {
+            await generateReportPDF({
+                reports: reportsToPrint,
+                termName,
+                classSectionName: `${className} - ${sectionName}`,
+                session: sessionName,
+                branchInfo,
+                schoolUser,
+                options: pdfOptions
+            });
+        } catch (err) {
+            toast.error("Failed to generate PDF: " + err.message);
+        } finally {
+            setLoading(false);
+        }
 
         setShowDownloadModal(false);
     };
