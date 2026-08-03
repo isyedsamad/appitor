@@ -6,7 +6,7 @@ import { FieldValue } from "firebase-admin/firestore";
 export async function POST(req) {
   try {
     const body = await req.json();
-    const { branch, classId, sectionId, days } = body;
+    const { branch, classId, sectionId, days, keepBoth = [] } = body;
 
     if (!branch || !classId || !sectionId || !days) {
       return NextResponse.json({ message: "Invalid payload" }, { status: 400 });
@@ -26,12 +26,19 @@ export async function POST(req) {
     for (const day of Object.keys(days)) {
       for (const slot of days[day] || []) {
         for (const e of slot.entries || []) {
-          conflicts.push({
-            teacherId: e.teacherId,
-            subjectId: e.subjectId,
-            day,
-            period: slot.period,
-          });
+          const isKeepBoth = (keepBoth || []).some(
+            k => k.teacherId === e.teacherId &&
+                 k.day === day &&
+                 String(k.period) === String(slot.period)
+          );
+          if (!isKeepBoth) {
+            conflicts.push({
+              teacherId: e.teacherId,
+              subjectId: e.subjectId,
+              day,
+              period: slot.period,
+            });
+          }
         }
       }
     }
@@ -169,7 +176,7 @@ export async function POST(req) {
           for (const e of entries) {
             const tSlots = teacherSlotMap.get(e.teacherId) || [];
             const filteredSlots = tSlots.filter(
-              s => !(s.day === day && s.period === period)
+              s => !(s.day === day && s.period === period && s.classId === classId && s.sectionId === sectionId)
             );
             filteredSlots.push({
               classId,

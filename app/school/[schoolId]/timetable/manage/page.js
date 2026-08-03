@@ -17,6 +17,7 @@ export default function EditTimetablePage() {
   const { branch, branchInfo } = useBranch();
   const [teacherTimetables, setTeacherTimetables] = useState({});
   const [conflict, setConflict] = useState(null);
+  const [keepBothList, setKeepBothList] = useState([]);
 
   const [classId, setClassId] = useState("");
   const [sectionId, setSectionId] = useState("");
@@ -129,12 +130,16 @@ export default function EditTimetablePage() {
     if (subjectData) setSubjects(subjectData);
   }, [employeeData, subjectData])
 
+  useEffect(() => {
+    setKeepBothList([]);
+  }, [classId, sectionId]);
+
   const loadData = async () => {
     if (classId == '' || sectionId == '') {
       toast.error('Select Class and Section!');
       return;
     }
-    // setGRID_COLS(`grid-cols-[70px_repeat(${DAYS.length},minmax(140px,1fr))]`);
+    setKeepBothList([]);
     setLoading(true);
     try {
       const base = ["schools", schoolUser.schoolId, "branches", branch];
@@ -331,7 +336,7 @@ export default function EditTimetablePage() {
       const conflicts = [];
       for (const d of DAYS) {
         const c = slots.find(s => s.day === d && s.period === sidebar.period && !(s.classId === classId && s.sectionId === sectionId));
-        if (c) conflicts.push({ day: d, classId: c.classId, sectionId: c.sectionId });
+        if (c) conflicts.push({ day: d, classId: c.classId, sectionId: c.sectionId, subjectId: c.subjectId });
       }
       if (conflicts.length > 0) {
         setConflict({ teacherId, subjectId, period: sidebar.period, allDays: true, conflicts });
@@ -341,7 +346,7 @@ export default function EditTimetablePage() {
       const { day, period } = sidebar;
       const c = slots.find(s => s.day === day && s.period === period && !(s.classId === classId && s.sectionId === sectionId));
       if (c) {
-        setConflict({ teacherId, subjectId, day, period, from: { classId: c.classId, sectionId: c.sectionId }, allDays: false });
+        setConflict({ teacherId, subjectId, day, period, from: { classId: c.classId, sectionId: c.sectionId, subjectId: c.subjectId }, allDays: false });
         return;
       }
     }
@@ -442,19 +447,99 @@ export default function EditTimetablePage() {
         })),
       ],
     }));
+    setKeepBothList(prev =>
+      prev.filter(
+        k => !(k.teacherId === teacherId && k.period === period && daysToApply.includes(k.day))
+      )
+    );
+    setSidebar(null);
+    setConflict(null);
+  };
+
+  const keepBothAssign = ({ teacherId, subjectId, day, period, allDays }) => {
+    const daysToApply = allDays ? DAYS : [day];
+    setTimetable(prev => {
+      const copy = structuredClone(prev);
+      daysToApply.forEach(d => {
+        const slot = copy[d].find(p => p.period === period);
+        if (slot) {
+          if (!slot.entries.some(e => e.teacherId === teacherId)) {
+            slot.entries.push({ subjectId, teacherId });
+          }
+        } else {
+          copy[d].push({
+            period,
+            entries: [{ subjectId, teacherId }],
+          });
+        }
+      });
+      return copy;
+    });
+    setTeacherTimetables(prev => {
+      const existing = prev[teacherId] || [];
+      const newSlots = [...existing];
+      daysToApply.forEach(d => {
+        const alreadyExists = newSlots.some(
+          s => s.day === d && s.period === period && s.classId === classId && s.sectionId === sectionId
+        );
+        if (!alreadyExists) {
+          newSlots.push({
+            classId,
+            sectionId,
+            subjectId,
+            day: d,
+            period,
+          });
+        }
+      });
+      return {
+        ...prev,
+        [teacherId]: newSlots,
+      };
+    });
+    setKeepBothList(prev => {
+      const copy = [...prev];
+      daysToApply.forEach(d => {
+        const exists = copy.some(
+          k => k.teacherId === teacherId && k.day === d && k.period === period
+        );
+        if (!exists) {
+          copy.push({ teacherId, day: d, period });
+        }
+      });
+      return copy;
+    });
     setSidebar(null);
     setConflict(null);
   };
 
   const removeEntry = (day, period, index) => {
-    setTimetable((prev) => ({
-      ...prev,
-      [day]: prev[day].map((p) =>
-        p.period === period
-          ? { ...p, entries: p.entries.filter((_, i) => i !== index) }
-          : p
-      ),
-    }));
+    let removedTeacherId = null;
+    setTimetable((prev) => {
+      const copy = structuredClone(prev);
+      const slot = copy[day]?.find((p) => p.period === period);
+      if (slot && slot.entries[index]) {
+        removedTeacherId = slot.entries[index].teacherId;
+        slot.entries.splice(index, 1);
+      }
+      return copy;
+    });
+    if (removedTeacherId) {
+      setTeacherTimetables(prev => {
+        if (!prev[removedTeacherId]) return prev;
+        return {
+          ...prev,
+          [removedTeacherId]: prev[removedTeacherId].filter(
+            s => !(s.day === day && s.period === period && s.classId === classId && s.sectionId === sectionId)
+          )
+        };
+      });
+      setKeepBothList(prev =>
+        prev.filter(
+          k => !(k.teacherId === removedTeacherId && k.day === day && k.period === period)
+        )
+      );
+    }
   };
   const saveTimetable = async () => {
     try {
@@ -464,6 +549,7 @@ export default function EditTimetablePage() {
         classId,
         sectionId,
         days: timetable,
+        keepBoth: keepBothList,
       });
       toast.success("Timetable saved successfully");
     } catch (err) {
@@ -480,6 +566,31 @@ export default function EditTimetablePage() {
       setLoading(false);
     }
   };
+
+  const getRemoveButtonText = () => {
+    if (!conflict) {
+      return "Remove";
+    }
+    if (!conflict.allDays) {
+      const cName = classData?.find(c => c.id === conflict.from?.classId)?.name || "";
+      const sName = getSectionName(conflict.from?.classId, conflict.from?.sectionId) || "";
+      return `Remove from ${cName} ${sName}`.trim();
+    }
+    const unique = [];
+    (conflict.conflicts || []).forEach(c => {
+      const key = `${c.classId}_${c.sectionId}`;
+      if (!unique.some(u => `${u.classId}_${u.sectionId}` === key)) {
+        unique.push(c);
+      }
+    });
+    const names = unique.map(c => {
+      const cName = classData?.find(x => x.id === c.classId)?.name || "";
+      const sName = getSectionName(c.classId, c.sectionId) || "";
+      return `${cName} ${sName}`.trim();
+    }).filter(Boolean);
+    return names.length > 0 ? `Remove from ${names.join(", ")}` : "Remove from class-section";
+  };
+
   const classObj = classData && classData.find((c) => c.id === classId);
 
   return (
@@ -686,53 +797,6 @@ export default function EditTimetablePage() {
                 })}
               </div>
             </div>
-            {/* {conflict && (
-            <div className="fixed inset-0 bg-black/50 px-5 backdrop-blur-sm z-50 flex items-center justify-center">
-              <div className="bg-(--bg-card) rounded-xl p-6 w-full max-w-md space-y-4 border border-(--border)">
-                <div className="flex items-center gap-3">
-                  <div className="p-2 rounded-lg bg-(--status-o-bg) text-(--status-o-text)">
-                    <AlertTriangle size={17} />
-                  </div>
-                  <div>
-                    <h3 className="font-semibold text-lg">Teacher Busy</h3>
-                    <p className="text-sm text-(--text-muted)">
-                      This teacher is already assigned.
-                    </p>
-                  </div>
-                </div>
-                <div className="text-sm space-y-1">
-                  <p>
-                    <b className="capitalize">{teachers.find(t => t.uid === conflict.teacherId)?.name}</b> is busy in
-                  </p>
-                  <p className="text-(--text-muted)">
-                    Class: <span className="font-semibold text-(--text)">{classData.find(c => c.id === conflict.from.classId)?.name} {getSectionName(conflict.from.classId, conflict.from.sectionId)}</span>
-                  </p>
-                  <p className="text-(--text-muted) capitalize">
-                    {conflict.day} • Period {conflict.period}
-                  </p>
-                </div>
-          
-                <div className="flex justify-end gap-3 pt-3">
-                  <button
-                    className="btn-outline"
-                    onClick={() => setConflict(null)}
-                  >
-                    Cancel
-                  </button>
-          
-                  <button
-                    className="btn-primary"
-                    onClick={() => {
-                      setConflict(null);
-                      forceAssign(conflict);
-                    }}
-                  >
-                    Override & Replace
-                  </button>
-                </div>
-              </div>
-            </div>
-          )} */}
             {conflict && (
               <div className="fixed inset-0 bg-black/50 px-5 backdrop-blur-sm z-50 flex items-center justify-center">
                 <div className="bg-(--bg-card) rounded-xl p-6 w-full max-w-md space-y-4 border border-(--border)">
@@ -760,6 +824,11 @@ export default function EditTimetablePage() {
                           {classData.find(c => c.id === conflict.from.classId)?.name}{" "}
                           {getSectionName(conflict.from.classId, conflict.from.sectionId)}
                         </p>
+                        {conflict.from.subjectId && (
+                          <p className="text-xs text-(--text-muted) font-medium">
+                            Subject: {subjects.find(s => s.id === conflict.from.subjectId)?.name || "Unknown"}
+                          </p>
+                        )}
                         <p className="text-(--text-muted)">
                           {conflict.day} • Period {conflict.period}
                         </p>
@@ -777,11 +846,16 @@ export default function EditTimetablePage() {
                                 {classData.find(x => x.id === c.classId)?.name}{" "}
                                 {getSectionName(c.classId, c.sectionId)}
                               </p>
+                              {c.subjectId && (
+                                <p className="text-xs text-(--text-muted) font-medium">
+                                  Subject: {subjects.find(s => s.id === c.subjectId)?.name || "Unknown"}
+                                </p>
+                              )}
                               <p className="text-(--text-muted) capitalize">
                                 {c.day} • Period {conflict.period}
                               </p>
                             </div>
-                            <span className="text-xs px-2 py-0.5 rounded-full bg-red-100 text-red-600">
+                            <span className="text-xs px-2 py-0.5 rounded-full bg-red-100 text-red-600 font-semibold">
                               Busy
                             </span>
                           </div>
@@ -789,7 +863,7 @@ export default function EditTimetablePage() {
                       </div>
                     )}
                   </div>
-                  <div className="flex justify-end gap-3 pt-4">
+                  <div className="flex justify-end gap-3 pt-2 flex-wrap">
                     <button
                       className="btn-outline"
                       onClick={() => setConflict(null)}
@@ -797,12 +871,20 @@ export default function EditTimetablePage() {
                       Cancel
                     </button>
                     <button
-                      className="btn-primary"
+                      className="px-4 py-2 rounded-md text-sm font-medium transition-all active:scale-[0.98] border border-red-200 bg-red-50 text-red-600 hover:bg-red-100 hover:text-red-700"
                       onClick={() => {
                         forceAssign(conflict);
                       }}
                     >
-                      Override & Replace
+                      {getRemoveButtonText()}
+                    </button>
+                    <button
+                      className="btn-primary font-semibold"
+                      onClick={() => {
+                        keepBothAssign(conflict);
+                      }}
+                    >
+                      Keep Both
                     </button>
                   </div>
                 </div>
