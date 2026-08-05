@@ -32,10 +32,10 @@ export async function POST(req) {
     const batch = adminDb.batch();
     const now = FieldValue.serverTimestamp();
     for (const row of rows) {
-      const { subjectId, markingType, maxMarks } = row;
+      const { subjectId, markingType, maxMarks, examDate } = row;
       if (!subjectId || !markingType) continue;
       if (!["grades", "marks"].includes(markingType)) continue;
-      if (markingType === "marks" && (!maxMarks || Number(maxMarks) <= 0)) continue;
+      const cleanMaxMarks = (markingType === "marks" && maxMarks && Number(maxMarks) > 0) ? Number(maxMarks) : null;
       const docId = `${session}::${termId}::${classId}::${sectionId}::${subjectId}`;
       const docRef = setupRef.doc(docId);
       batch.set(
@@ -47,7 +47,8 @@ export async function POST(req) {
           sectionId,
           subjectId,
           markingType,
-          maxMarks: markingType === "marks" ? Number(maxMarks) : null,
+          maxMarks: cleanMaxMarks,
+          examDate: examDate || null,
           updatedAt: now,
           updatedBy: user.uid,
           createdAt: FieldValue.serverTimestamp(),
@@ -82,18 +83,20 @@ export async function PUT(req) {
       );
     }
     const body = await req.json();
-    const { id, branch, session, termId, classId, sectionId, subjectId, markingType, maxMarks } = body;
+    const { id, branch, session, termId, classId, sectionId, subjectId, markingType, maxMarks, examDate } = body;
     if (!id || !branch) {
       return NextResponse.json(
         { message: "Setup id and branch are required" },
         { status: 400 }
       );
     }
-    if (markingType === "marks" && (!maxMarks || Number(maxMarks) <= 0)) {
-      return NextResponse.json(
-        { message: "Invalid max marks" },
-        { status: 400 }
-      );
+    if (markingType === "marks" && maxMarks !== undefined && maxMarks !== null && maxMarks !== "") {
+      if (Number(maxMarks) <= 0) {
+        return NextResponse.json(
+          { message: "Invalid max marks" },
+          { status: 400 }
+        );
+      }
     }
     const ref = adminDb
       .collection("schools")
@@ -111,6 +114,7 @@ export async function PUT(req) {
         { status: 404 }
       );
     }
+    const cleanMaxMarks = (markingType === "marks" && maxMarks && Number(maxMarks) > 0) ? Number(maxMarks) : null;
     await ref.update({
       session,
       termId,
@@ -118,7 +122,8 @@ export async function PUT(req) {
       sectionId,
       subjectId,
       markingType,
-      maxMarks: markingType === "marks" ? Number(maxMarks) : null,
+      maxMarks: cleanMaxMarks,
+      examDate: examDate || null,
       updatedAt: FieldValue.serverTimestamp(),
       updatedBy: user.uid
     });

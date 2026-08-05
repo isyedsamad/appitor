@@ -60,7 +60,8 @@ export default function ExamSetupPage() {
         subjectId: m.subjectId,
         teacherId: m.teacherId,
         markingType: existing?.markingType || "marks",
-        maxMarks: existing?.maxMarks || ""
+        maxMarks: existing?.maxMarks || "",
+        examDate: existing?.examDate || ""
       };
     });
   }
@@ -140,7 +141,8 @@ export default function ExamSetupPage() {
           subjectId: s.subjectId,
           teacherId: s.teacherId || "",
           markingType: s.markingType || "marks",
-          maxMarks: s.maxMarks || ""
+          maxMarks: s.maxMarks || "",
+          examDate: s.examDate || ""
         }));
         setBulkRows(rows);
       } else {
@@ -170,8 +172,8 @@ export default function ExamSetupPage() {
     const validRows = [];
     const invalidSubjects = [];
     bulkRows.forEach(r => {
-      if (r.markingType === "marks") {
-        if (!r.maxMarks || Number(r.maxMarks) <= 0) {
+      if (r.markingType === "marks" && r.maxMarks !== "" && r.maxMarks !== null && r.maxMarks !== undefined) {
+        if (Number(r.maxMarks) <= 0) {
           invalidSubjects.push(r.subjectId);
           return;
         }
@@ -179,8 +181,8 @@ export default function ExamSetupPage() {
       validRows.push({
         subjectId: r.subjectId,
         markingType: r.markingType,
-        maxMarks:
-          r.markingType === "marks" ? Number(r.maxMarks) : null
+        maxMarks: (r.markingType === "marks" && r.maxMarks) ? Number(r.maxMarks) : null,
+        examDate: r.examDate || null
       });
     });
     if (bulkRows.length === 0) {
@@ -337,7 +339,8 @@ export default function ExamSetupPage() {
                           subjectId: val,
                           teacherId: "",
                           markingType: "marks",
-                          maxMarks: ""
+                          maxMarks: "",
+                          examDate: ""
                         }
                       ]);
                       toast.success("Subject added to setup table");
@@ -358,12 +361,13 @@ export default function ExamSetupPage() {
                       <th className="px-5 py-3 text-left font-semibold">Subject</th>
                       <th className="px-5 py-3 text-center font-semibold">Marking</th>
                       <th className="px-5 py-3 text-center font-semibold">Max Marks</th>
+                      <th className="px-5 py-3 text-center font-semibold">Exam Date (Optional)</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-(--border)">
                     {bulkRows.length === 0 && (
                       <tr>
-                        <td colSpan={3} className="px-5 py-8 text-center text-(--text-muted) font-medium">
+                        <td colSpan={4} className="px-5 py-8 text-center text-(--text-muted) font-medium">
                           No subjects added yet. Select a subject above and click "Add Subject" to begin.
                         </td>
                       </tr>
@@ -424,6 +428,21 @@ export default function ExamSetupPage() {
                           ) : (
                             <span className="text-(--text-muted) font-semibold">&mdash;</span>
                           )}
+                        </td>
+                        <td className="px-5 py-3 text-center">
+                          <input
+                            type="date"
+                            className="input mx-auto max-w-[160px] text-center"
+                            value={row.examDate || ""}
+                            onChange={e => {
+                              const v = e.target.value;
+                              setBulkRows(r =>
+                                r.map((x, idx) =>
+                                  idx === i ? { ...x, examDate: v } : x
+                                )
+                              );
+                            }}
+                          />
                         </td>
                       </tr>
                     ))}

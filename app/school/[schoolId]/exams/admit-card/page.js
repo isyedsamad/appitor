@@ -13,6 +13,8 @@ import {
     Layout,
     Palette,
     ChevronRight,
+    ChevronUp,
+    ChevronDown,
     User,
     QrCode,
     SquareCheck,
@@ -32,11 +34,16 @@ import {
     ArrowRight,
     FileText,
     Clock,
+    Delete,
+    Binary,
+    Trash,
+    Trash2,
 } from "lucide-react";
-import { doc, getDoc, collection, getDocs, query, where } from "firebase/firestore";
+import { doc, getDoc, collection, getDocs, query, where, updateDoc } from "firebase/firestore";
 import { db } from "@/lib/firebase";
 import { useSchool } from "@/context/SchoolContext";
 import { useBranch } from "@/context/BranchContext";
+import secureAxios from "@/lib/secureAxios";
 import { toast } from "react-toastify";
 import RequirePermission from "@/components/school/RequirePermission";
 import { canManage } from "@/lib/school/permissionUtils";
@@ -44,7 +51,7 @@ import { canManage } from "@/lib/school/permissionUtils";
 import "@/components/school/exams/AdmitCardPrintLayout.css";
 
 export default function AdmitCardsPage() {
-    const { classData, schoolUser, setLoading, loading, currentSession, sessionList } = useSchool();
+    const { classData, subjectData, schoolUser, setLoading, loading, currentSession, sessionList } = useSchool();
     const { branchInfo, branch } = useBranch();
 
     const [step, setStep] = useState(1);
@@ -61,6 +68,8 @@ export default function AdmitCardsPage() {
     const [examTime, setExamTime] = useState("");
     const [instructions, setInstructions] = useState("1. Bring this admit card to the exam hall.\n2. Arrive 15 minutes before the exam.");
     const [searched, setSearched] = useState(false);
+    const [examSetups, setExamSetups] = useState([]);
+    const [updatingSetupId, setUpdatingSetupId] = useState(null);
 
     const selectedClass = classData?.find(c => c.id === className);
     const selectedTerm = terms?.find(t => t.id === termId);
@@ -128,12 +137,86 @@ export default function AdmitCardsPage() {
             setStudents(results);
             setSelectedIds(new Set());
             setSearched(true);
+
+            const setupQ = query(
+                collection(db, "schools", schoolUser.schoolId, "branches", branch, "exams", "items", "exam_setups"),
+                where("session", "==", session),
+                where("termId", "==", termId),
+                where("classId", "==", className),
+                where("sectionId", "==", section)
+            );
+            const setupSnap = await getDocs(setupQ);
+            const setupsData = setupSnap.docs.map(d => ({ id: d.id, ...d.data() }));
+            setupsData.sort((a, b) => {
+                const dateA = a.examDate ? new Date(a.examDate).getTime() : Infinity;
+                const dateB = b.examDate ? new Date(b.examDate).getTime() : Infinity;
+                return dateA - dateB;
+            });
+            setExamSetups(setupsData);
         } catch (err) {
-            toast.error("Failed to load students");
+            toast.error("Failed to load students or schedules");
         } finally {
             setLoading(false);
         }
     }
+
+    const handleUpdateDate = async (setupId, newDate) => {
+        try {
+            setUpdatingSetupId(setupId);
+            const setup = examSetups.find(s => s.id === setupId);
+            if (!setup) {
+                toast.error("Exam setup not found");
+                return;
+            }
+            await secureAxios.put("/api/school/exams/setup", {
+                id: setupId,
+                branch,
+                session,
+                termId,
+                classId: className,
+                sectionId: section,
+                subjectId: setup.subjectId,
+                markingType: setup.markingType,
+                maxMarks: setup.maxMarks || null,
+                examDate: newDate || null
+            });
+            setExamSetups(prev => {
+                const next = prev.map(s => s.id === setupId ? { ...s, examDate: newDate || null } : s);
+                return next.sort((a, b) => {
+                    const dateA = a.examDate ? new Date(a.examDate).getTime() : Infinity;
+                    const dateB = b.examDate ? new Date(b.examDate).getTime() : Infinity;
+                    return dateA - dateB;
+                });
+            });
+            toast.success(newDate ? "Exam date updated successfully" : "Exam date removed successfully");
+        } catch (err) {
+            toast.error("Failed to update date: " + (err.response?.data?.message || err.message));
+        } finally {
+            setUpdatingSetupId(null);
+        }
+    };
+
+    const handleMoveUp = (index) => {
+        if (index === 0) return;
+        setExamSetups(prev => {
+            const next = [...prev];
+            const temp = next[index];
+            next[index] = next[index - 1];
+            next[index - 1] = temp;
+            return next;
+        });
+    };
+
+    const handleMoveDown = (index) => {
+        if (index === examSetups.length - 1) return;
+        setExamSetups(prev => {
+            const next = [...prev];
+            const temp = next[index];
+            next[index] = next[index + 1];
+            next[index + 1] = temp;
+            return next;
+        });
+    };
 
     const filteredStudents = useMemo(() => {
         if (!searchTerm) return students;
@@ -174,8 +257,8 @@ export default function AdmitCardsPage() {
     const getStudentByUid = (uid) => students.find(s => s.uid === uid);
 
     const containerStyle = {
-        "--card-width": "3.5in",
-        "--card-height": layoutType === "10" ? "2in" : "3.3in",
+        "--card-width": layoutType === "10" ? "3.5in" : "3.7in",
+        "--card-height": layoutType === "10" ? "2in" : "4.8in",
         "--grid-cols": 2,
     };
 
@@ -233,6 +316,12 @@ export default function AdmitCardsPage() {
                         sectionName={selectedClass?.sections.find(s => s.id === section)?.name}
                         currentSession={session}
                         selectedTerm={selectedTerm}
+                        examSetups={examSetups}
+                        handleUpdateDate={handleUpdateDate}
+                        subjectData={subjectData}
+                        handleMoveUp={handleMoveUp}
+                        handleMoveDown={handleMoveDown}
+                        updatingSetupId={updatingSetupId}
                     />
                 )}
 
@@ -253,6 +342,8 @@ export default function AdmitCardsPage() {
                                     layoutType={layoutType}
                                     schoolUser={schoolUser}
                                     selectedTerm={selectedTerm}
+                                    examSetups={examSetups}
+                                    subjectData={subjectData}
                                 />
                             </div>
                         ))}
@@ -446,11 +537,12 @@ function SelectionStep({
 
 function DesignStep({
     onBack, onPrint, layoutType, setLayoutType, examTitle, setExamTitle, examTime, setExamTime, instructions, setInstructions,
-    selectedIds, students, getStudentByUid, branchInfo, schoolUser, classNameId, sectionName, currentSession, selectedTerm
+    selectedIds, students, getStudentByUid, branchInfo, schoolUser, classNameId, sectionName, currentSession, selectedTerm,
+    examSetups, handleUpdateDate, subjectData, handleMoveUp, handleMoveDown, updatingSetupId
 }) {
     return (
         <div className="animate-in fade-in slide-in-from-bottom-4 duration-500 grid grid-cols-1 lg:grid-cols-12 gap-6 no-print">
-            <div className="lg:col-span-4 space-y-5 h-fit lg:sticky lg:top-24">
+            <div className="lg:col-span-4 space-y-5 h-fit lg:sticky lg:top-2">
                 <section className="bg-(--bg-card) border border-(--border) rounded-2xl p-5 space-y-4">
                     <div className="flex items-center justify-between">
                         <h3 className="text-xs font-semibold uppercase tracking-wider text-(--text-muted) flex items-center gap-2">
@@ -470,39 +562,79 @@ function DesignStep({
                             <span className="text-[10px] uppercase font-semibold opacity-60">Small (2x5 Grid)</span>
                         </button>
                         <button
-                            onClick={() => setLayoutType("6")}
-                            className={`py-3 rounded-xl border-2 flex flex-col items-center gap-1 transition-all ${layoutType === "6" ? 'border-(--primary) bg-(--primary-soft) text-(--primary)' : 'border-(--border) text-(--text-muted)'}`}
+                            onClick={() => setLayoutType("4")}
+                            className={`py-3 rounded-xl border-2 flex flex-col items-center gap-1 transition-all ${layoutType === "4" ? 'border-(--primary) bg-(--primary-soft) text-(--primary)' : 'border-(--border) text-(--text-muted)'}`}
                         >
-                            <span className="text-sm font-bold">6 Per Page</span>
-                            <span className="text-[10px] uppercase font-semibold opacity-60">Bigger (2x3 Grid)</span>
+                            <span className="text-sm font-bold">4 Per Page</span>
+                            <span className="text-[10px] uppercase font-semibold opacity-60">Medium (2x2 Grid)</span>
                         </button>
                     </div>
                 </section>
 
                 <section className="bg-(--bg-card) border border-(--border) rounded-2xl p-5 space-y-4">
-                    <h3 className="text-xs font-semibold uppercase tracking-wider text-(--text-muted) flex items-center gap-2">
-                        <FileText size={14} className="text-(--primary)" /> Exam Details
-                    </h3>
-                    <div className="space-y-3">
-                        <div className="space-y-1">
-                            <label className="text-[10px] font-bold text-(--text-muted) uppercase ml-1">Examination Title</label>
-                            <input
-                                value={examTitle}
-                                onChange={e => setExamTitle(e.target.value)}
-                                className="input w-full bg-(--bg-soft)"
-                                placeholder="e.g. Annual Exam 2025"
-                            />
-                        </div>
+                    <div className="flex items-center justify-between">
+                        <h3 className="text-xs font-semibold uppercase tracking-wider text-(--text-muted) flex items-center gap-2">
+                            <Calendar size={14} className="text-(--primary)" /> Exam Schedule
+                        </h3>
+                    </div>
+                    <div className="space-y-2 max-h-[350px] overflow-y-auto pr-1">
+                        {examSetups.length === 0 ? (
+                            <p className="text-xs text-(--text-muted) italic text-center py-4 bg-(--bg-soft)/50 rounded-xl border border-dashed border-(--border)">No subjects configured.</p>
+                        ) : (
+                            examSetups.map((setup, idx) => {
+                                const subjectName = subjectData?.find(s => s.id === setup.subjectId)?.name || setup.subjectId;
+                                return (
+                                    <div key={setup.id} className="group relative flex items-center justify-between gap-3 p-3 bg-(--bg-soft)/40 hover:bg-(--bg-soft)/70 border border-(--border) rounded-xl transition-all duration-200 shadow-none">
+                                        <div className="flex flex-col gap-1.5 flex-1 min-w-0">
+                                            <span className="text-xs font-bold text-(--text) truncate uppercase tracking-tight block">
+                                                {subjectName}
+                                            </span>
+                                            <div className="flex gap-2 items-center">
+                                                <input
+                                                    type="date"
+                                                    value={setup.examDate || ""}
+                                                    onChange={(e) => handleUpdateDate(setup.id, e.target.value)}
+                                                    className="input py-1 px-2.5 text-xs bg-(--bg) border-(--border) h-[32px] rounded-lg shadow-none focus:ring-1 focus:ring-(--primary) w-full cursor-pointer"
+                                                />
+                                                {setup.examDate && (
+                                                    <button
+                                                        disabled={updatingSetupId === setup.id}
+                                                        onClick={() => handleUpdateDate(setup.id, "")}
+                                                        title="Remove date"
+                                                        className="h-[32px] w-[32px] flex items-center justify-center text-red-500 hover:bg-red-500/10 rounded-lg transition-colors border border-transparent hover:border-red-100 flex-shrink-0 disabled:opacity-50"
+                                                    >
+                                                        {updatingSetupId === setup.id ? (
+                                                            <RefreshCw size={14} className="animate-spin text-red-500" />
+                                                        ) : (
+                                                            <Trash2 size={15} />
+                                                        )}
+                                                    </button>
+                                                )}
+                                            </div>
+                                        </div>
 
-                        <div className="space-y-1">
-                            <label className="text-[10px] font-bold text-(--text-muted) uppercase ml-1">Instructions</label>
-                            <textarea
-                                value={instructions}
-                                onChange={e => setInstructions(e.target.value)}
-                                className="input w-full bg-(--bg-soft) h-20 py-2 resize-none"
-                                placeholder="Add instructions..."
-                            />
-                        </div>
+                                        <div className="flex flex-col gap-1 border-l border-(--border) pl-2 flex-shrink-0">
+                                            <button
+                                                disabled={idx === 0}
+                                                onClick={() => handleMoveUp(idx)}
+                                                className={`p-1 rounded-md transition-colors ${idx === 0 ? 'text-slate-300 dark:text-slate-700 cursor-not-allowed' : 'text-slate-500 hover:bg-slate-500/10 hover:text-(--primary)'}`}
+                                                title="Move Up"
+                                            >
+                                                <ChevronUp size={16} />
+                                            </button>
+                                            <button
+                                                disabled={idx === examSetups.length - 1}
+                                                onClick={() => handleMoveDown(idx)}
+                                                className={`p-1 rounded-md transition-colors ${idx === examSetups.length - 1 ? 'text-slate-300 dark:text-slate-700 cursor-not-allowed' : 'text-slate-500 hover:bg-slate-500/10 hover:text-(--primary)'}`}
+                                                title="Move Down"
+                                            >
+                                                <ChevronDown size={16} />
+                                            </button>
+                                        </div>
+                                    </div>
+                                );
+                            })
+                        )}
                     </div>
                 </section>
 
@@ -532,6 +664,8 @@ function DesignStep({
                             layoutType={layoutType}
                             schoolUser={schoolUser}
                             selectedTerm={selectedTerm}
+                            examSetups={examSetups}
+                            subjectData={subjectData}
                         />
                     </div>
                 </div>
@@ -601,7 +735,8 @@ const renderBarcode = (text) => {
 
 function AdmitCard({
     student, schoolName, branchInfo, session, classNameId, sectionName,
-    examTitle, examTime, instructions, layoutType, className = "", schoolUser, selectedTerm
+    examTitle, examTime, instructions, layoutType, className = "", schoolUser, selectedTerm,
+    examSetups = [], subjectData = []
 }) {
     if (!student) return null;
 
@@ -615,7 +750,7 @@ function AdmitCard({
         try {
             const d = new Date(dateStr);
             if (isNaN(d.getTime())) return dateStr;
-            return d.toLocaleDateString("en-US", { day: 'numeric', month: 'short', year: 'numeric' });
+            return d.toLocaleDateString("en-GB", { day: 'numeric', month: 'long', year: 'numeric' });
         } catch {
             return dateStr;
         }
@@ -683,79 +818,70 @@ function AdmitCard({
                         </div>
                     </div>
                 ) : (
-                    <div className="space-y-2">
-                        <div className="grid grid-cols-3 gap-3 border-b border-gray-200 pb-2">
-                            <div className="space-y-1.5">
-                                <div className="flex flex-col">
-                                    <span className="text-[6px] font-bold text-gray-500 uppercase tracking-wider">Student Name</span>
-                                    <span className="text-[12px] font-bold text-black uppercase truncate">{student.name}</span>
+                    <div className="flex-grow flex flex-col justify-between mt-2">
+                        <div className="grid grid-cols-12 gap-3 border-b px-2 border-gray-200 pb-2">
+                            <div className="col-span-9 space-y-2">
+                                <div className="flex flex-col border-b border-gray-100 pb-1">
+                                    <span className="text-[6px] font-bold text-gray-500 uppercase tracking-wider -mb-0.5">Student Name</span>
+                                    <span className="text-[14px] font-black text-black uppercase truncate">{student.name}</span>
                                 </div>
-                                <div className="flex flex-col">
-                                    <span className="text-[6px] font-bold text-gray-500 uppercase tracking-wider">Admission Number</span>
-                                    <span className="text-[8px] font-bold text-black uppercase truncate">{student.appId}</span>
-                                </div>
-                            </div>
-
-                            <div className="space-y-1.5">
-                                <div className="flex flex-col">
-                                    <span className="text-[6px] font-bold text-gray-500 uppercase tracking-wider">Class / Section</span>
-                                    <span className="text-[8px] font-bold text-black uppercase truncate">{classNameId} - {sectionName}</span>
-                                </div>
-                                <div className="flex flex-col">
-                                    <span className="text-[6px] font-bold text-gray-500 uppercase tracking-wider">Academic Session</span>
-                                    <span className="text-[8px] font-bold text-black uppercase truncate">{session}</span>
+                                <div className="grid grid-cols-2 gap-2">
+                                    <div className="flex flex-col">
+                                        <span className="text-[6px] font-bold text-gray-500 uppercase tracking-wider">Admission Number</span>
+                                        <span className="text-[9px] font-bold text-black uppercase truncate">{student.appId}</span>
+                                    </div>
+                                    <div className="flex flex-col">
+                                        <span className="text-[6px] font-bold text-gray-500 uppercase tracking-wider">Class / Section</span>
+                                        <span className="text-[9px] font-bold text-black uppercase truncate">{classNameId} - {sectionName}</span>
+                                    </div>
                                 </div>
                             </div>
 
-                            <div className="flex flex-col items-center justify-between">
-                                <div className="border border-black rounded-sm p-1.5 w-full text-center bg-gray-50">
+                            <div className="col-span-3 flex flex-col items-center justify-center">
+                                <div className="border border-black rounded-sm p-2 w-full text-center bg-gray-50">
                                     <span className="block font-black text-[6px] text-gray-500 tracking-wider leading-none">ROLL NUMBER</span>
-                                    <span className="block text-[13px] font-extrabold text-black leading-none mt-1">{student.rollNo ? student.rollNo.toString().padStart(2, "0") : '-'}</span>
-                                </div>
-                                <div className="text-right w-full mt-1">
-                                    <span className="text-[5.5px] font-bold text-gray-500 uppercase block tracking-wider leading-none">Exam Center</span>
-                                    <span className="text-[7px] font-bold text-black block truncate leading-tight uppercase">School Exam Hall</span>
+                                    <span className="block text-[15px] font-extrabold text-black leading-none mt-1">{student.rollNo ? student.rollNo.toString().padStart(2, "0") : '-'}</span>
                                 </div>
                             </div>
                         </div>
 
-                        <div className="mt-1">
-                            <table className="admit-schedule-table">
+                        <div className="mt-2 flex-grow">
+                            <p className="text-[8px] font-bold text-gray-800 uppercase tracking-wider mb-1">Exam Schedule</p>
+                            <table className="admit-schedule-table w-full border border-black">
                                 <thead>
                                     <tr>
-                                        <th className="w-1/3">Subject / Paper</th>
-                                        <th>Exam Dates</th>
-                                        <th>Reporting</th>
-                                        <th>Room</th>
+                                        <th className="w-1/2 text-left font-black text-black uppercase tracking-wider py-1 px-2.5 bg-gray-100 border border-gray-300 text-[8px]" style={{ textAlign: "left" }}>Subject</th>
+                                        <th className="w-1/2 text-right font-black text-black uppercase tracking-wider py-1 px-2.5 bg-gray-100 border border-gray-300 text-[8px]" style={{ textAlign: "right" }}>Date</th>
                                     </tr>
                                 </thead>
-                                <tbody>
-                                    <tr>
-                                        <td className="font-bold text-black uppercase truncate max-w-[120px]">{examTitle || 'Term Exam'}</td>
-                                        <td className="truncate max-w-[120px]">{formatDate(selectedTerm?.startDate)} → {formatDate(selectedTerm?.endDate)}</td>
-                                        <td>8:45 AM</td>
-                                        <td>Exam Hall</td>
-                                    </tr>
-                                    <tr>
-                                        <td className="text-gray-400">Next Scheduled Paper</td>
-                                        <td className="text-gray-400">{formatDate(selectedTerm?.startDate)} → {formatDate(selectedTerm?.endDate)}</td>
-                                        <td className="text-gray-400">8:45 AM</td>
-                                        <td className="text-gray-400">Exam Hall</td>
-                                    </tr>
+                                <tbody className="divide-y divide-gray-200">
+                                    {(examSetups || []).filter(s => s.examDate).length > 0 ? (
+                                        (examSetups || [])
+                                            .filter(s => s.examDate)
+                                            .map((sub, idx) => (
+                                                <tr key={`${sub.subjectId}-${idx}`} className="border-b border-gray-200 last:border-b-0">
+                                                    <td className="font-bold text-[9px] text-gray-800 py-1 px-2.5 uppercase text-left border-l border-r border-gray-200" style={{ textAlign: "left" }}>
+                                                        {subjectData?.find(s => s.id === sub.subjectId)?.name || sub.subjectId}
+                                                    </td>
+                                                    <td className="font-semibold text-[9px] text-gray-800 py-1 px-2.5 text-right border-r border-gray-200" style={{ textAlign: "right" }}>
+                                                        {formatDate(sub.examDate)}
+                                                    </td>
+                                                </tr>
+                                            ))
+                                    ) : (
+                                        <tr>
+                                            <td colSpan="2" className="text-center text-gray-400 py-4 text-[9px] border border-gray-200">
+                                                No exams scheduled yet
+                                            </td>
+                                        </tr>
+                                    )}
                                 </tbody>
                             </table>
-                        </div>
-
-                        <div className="mt-1.5 border-t border-gray-200 pt-1">
-                            <p className="text-[5.5px] font-bold text-gray-500 uppercase tracking-widest mb-0.5">Instructions to Candidate</p>
-                            <p className="text-[6.5px] text-gray-700 leading-tight italic line-clamp-2">
-                                {instructions || "1. Bring this card. 2. No electronic devices. 3. Arrive 15m early."}
-                            </p>
                         </div>
                     </div>
                 )}
 
-                <div className="mt-auto pt-1 flex justify-between items-end border-t border-gray-300 relative">
+                <div className="mt-auto pt-2 flex justify-between items-end border-t border-gray-300 relative">
                     <div className="absolute bottom-1 right-28 pointer-events-none opacity-[0.08]">
                         <svg width="45" height="45" viewBox="0 0 100 100" className="text-black">
                             <circle cx="50" cy="50" r="46" fill="none" stroke="currentColor" strokeWidth="2" />
@@ -775,7 +901,6 @@ function AdmitCard({
                             <polygon points="50,32 53,40 62,40 55,45 57,53 50,48 43,53 45,45 38,40 47,40" fill="currentColor" />
                         </svg>
                     </div>
-
                     <div className="flex items-center gap-2">
                         <div>
                             <p className="text-[8px] font-bold text-gray-500 uppercase tracking-wider">Session: {session}</p>
@@ -784,11 +909,7 @@ function AdmitCard({
                             {renderBarcode(student.appId)}
                         </div>
                     </div>
-
-
                 </div>
-
-
             </div>
         </div>
     );
