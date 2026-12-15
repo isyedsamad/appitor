@@ -4,6 +4,8 @@ import { verifyUser } from "@/lib/verifyUser";
 import { FieldValue, Timestamp } from "firebase-admin/firestore";
 import { formatDate, formatMonth } from "@/lib/dateUtils";
 
+const ALLOWED_PAY_TYPES = ["cash", "upi", "card", "netbanking", "wallet", "cheque"];
+
 export async function POST(req) {
   try {
     const body = await req.json();
@@ -13,44 +15,40 @@ export async function POST(req) {
       studentId,
       appId,
       sessionId,
-      months,
-      flexibleItems,
+      months = [],
+      flexibleItems = [],
       payment,
+      idempotencyKey,
     } = body;
 
     if (!branch || !studentId || !appId || !sessionId || !payment?.paidAmount || !branchInfo) {
       return NextResponse.json({ message: "Invalid payload" }, { status: 400 });
     }
 
+    const payType = String(payment.payType || "cash").toLowerCase();
+    if (!ALLOWED_PAY_TYPES.includes(payType)) {
+      return NextResponse.json({ message: "Invalid payment mode" }, { status: 400 });
+    }
+
     const user = await verifyUser(req, "fee.operations.manage", false, branch);
     const nowTs = Timestamp.now();
     const nowServer = FieldValue.serverTimestamp();
-    let paidAmount = Number(payment.paidAmount);
+    const paidAmount = Number(payment.paidAmount);
     if (isNaN(paidAmount) || paidAmount <= 0) {
       return NextResponse.json({ message: "Invalid payment amount detected, transactions blocked to protect the ledger." }, { status: 400 });
     }
+
+    const branchCode = branchInfo.branchCode || branchInfo.appitorCode || "BRN";
     let receiptNo = "";
+    let isDuplicate = false;
 
     const schoolRef = adminDb.collection("schools").doc(user.schoolId);
     const branchRef = schoolRef.collection("branches").doc(branch);
-
-    const counterRef = branchRef
-      .collection("fees")
-      .doc("counters")
-      .collection("items")
-      .doc("receipts");
-
-    const summaryRef = branchRef
-      .collection("fees")
-      .doc("session_summaries")
-      .collection("items")
-      .doc(`${studentId}_${sessionId}`);
-
-    const paymentRef = branchRef
-      .collection("fees")
-      .doc("payments")
-      .collection("items")
-      .doc();
+    const counterRef = branchRef.collection("fees").doc("counters").collection("items").doc("receipts");
+    const summaryRef = branchRef.collection("fees").doc("session_summaries").collection("items").doc(`${studentId}_${sessionId}`);
+    const paymentsCol = branchRef.collection("fees").doc("payments").collection("items");
+    const safeKey = idempotencyKey ? String(idempotencyKey).replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 80) : "";
+    const paymentRef = safeKey ? paymentsCol.doc(safeKey) : paymentsCol.doc();
 
     const dayId = formatDate();
     const monthId = formatMonth();
@@ -70,74 +68,55 @@ export async function POST(req) {
       transactionsRefund: 0,
     };
 
-    const ledgerRef = branchRef
-      .collection("fees")
-      .doc("ledger")
-      .collection("items")
-      .doc();
+    const ledgerRef = branchRef.collection("fees").doc("ledger").collection("items").doc();
+
+    const normalizedMonthsInput = months
+      .map(m => {
+        const amt = Number(m.amount);
+        const period = m.key || m.period;
+        if (!period || isNaN(amt) || amt <= 0) throw new Error(`Invalid amount for month: ${period || "unknown"}`);
+        return {
+          period,
+          amount: amt,
+          headsSnapshot: m.headsSnapshot || [],
+          duesRef: branchRef.collection("fees").doc("dues").collection("items").doc(`${studentId}_${sessionId}_${period}`),
+        };
+      })
+      .sort((a, b) => {
+        const getScore = (p) => {
+          if (p.startsWith("occasional-")) return 1;
+          if (p.startsWith("one-time-") || p.startsWith("one_time-") || p.startsWith("onetime-")) return 2;
+          return 3;
+        };
+        const scoreA = getScore(a.period);
+        const scoreB = getScore(b.period);
+        if (scoreA !== scoreB) return scoreA - scoreB;
+        return a.period.localeCompare(b.period);
+      });
 
     await adminDb.runTransaction(async tx => {
-      const counterSnap = await tx.get(counterRef);
-      const summarySnap = await tx.get(summaryRef);
+      const [existingPaymentSnap, counterSnap, summarySnap, bookSnapshots, duesSnapshots] = await Promise.all([
+        safeKey ? tx.get(paymentRef) : Promise.resolve(null),
+        tx.get(counterRef),
+        tx.get(summaryRef),
+        Promise.all(refs.map(ref => tx.get(ref))),
+        Promise.all(normalizedMonthsInput.map(m => tx.get(m.duesRef))),
+      ]);
+
+      if (existingPaymentSnap?.exists) {
+        receiptNo = existingPaymentSnap.data().receiptNo;
+        isDuplicate = true;
+        return;
+      }
+
       const current = counterSnap.exists ? counterSnap.data().current || 0 : 0;
       const next = current + 1;
 
       const totalFlexibleAmount = flexibleItems.reduce((s, f) => {
         const amt = Number(f.amount);
-        if (isNaN(amt) || amt < 0) throw new Error("Invalid flexible fee amount");
+        if (isNaN(amt) || amt <= 0) throw new Error("Invalid flexible fee amount");
         return s + amt;
       }, 0);
-
-      const totalMonths = months.reduce((s, m) => {
-        const amt = Number(m.amount);
-        if (isNaN(amt) || amt <= 0) throw new Error(`Invalid amount for month: ${m.key || m.period}`);
-        return s + amt;
-      }, 0);
-
-      const totalFeeToSettle = totalFlexibleAmount + totalMonths;
-      const discountValue = Number(payment.discountValue || 0);
-      if (isNaN(discountValue) || discountValue < 0) throw new Error("Invalid discount value");
-
-      const discountAmount =
-        payment.discountType === "percent"
-          ? Math.round((totalFeeToSettle * discountValue) / 100)
-          : discountValue;
-
-      const snapshots = await Promise.all(refs.map(ref => tx.get(ref)));
-      snapshots.forEach((snap, index) => {
-        const ref = refs[index];
-        if (!snap.exists) {
-          tx.set(ref, {
-            ...emptyBook,
-            collections: {
-              ...emptyBook.collections,
-              total: Number(payment.paidAmount),
-              [payment.payType]: Number(payment.paidAmount),
-            },
-            net: Number(payment.paidAmount),
-            transactions: 1,
-            transactionsCollection: 1,
-            updatedAt: FieldValue.serverTimestamp(),
-          });
-        } else {
-          tx.update(ref, {
-            "collections.total": FieldValue.increment(Number(payment.paidAmount)),
-            [`collections.${payment.payType}`]: FieldValue.increment(Number(payment.paidAmount)),
-            net: FieldValue.increment(Number(payment.paidAmount)),
-            transactions: FieldValue.increment(1),
-            transactionsCollection: FieldValue.increment(1),
-            updatedAt: FieldValue.serverTimestamp(),
-          });
-        }
-      });
-
-      tx.set(
-        counterRef,
-        { current: next, updatedAt: nowServer },
-        { merge: true }
-      );
-
-      receiptNo = `RCPT/${branchInfo.branchCode}/${sessionId}/${String(next).padStart(6, "0")}`;
 
       const summary = summarySnap.exists
         ? summarySnap.data()
@@ -149,87 +128,116 @@ export async function POST(req) {
           flexible: [],
           totals: { totalFee: 0, totalPaid: 0, totalDue: 0 },
         };
+      summary.months = summary.months || {};
+      summary.flexible = summary.flexible || [];
+      summary.totals = summary.totals || { totalFee: 0, totalPaid: 0, totalDue: 0 };
 
-      // let remaining = paidAmount;
+      let totalMonthsDue = 0;
+      const resolvedMonths = normalizedMonthsInput.map((m, idx) => {
+        const dueSnap = duesSnapshots[idx];
+        const dueData = dueSnap?.exists ? dueSnap.data() : null;
+        const summaryMonth = summary.months[m.period];
+        const total = dueData ? Number(dueData.total || 0) : (summaryMonth ? Number(summaryMonth.total || 0) : m.amount);
+        const paid = dueData ? Number(dueData.paid || 0) : (summaryMonth ? Number(summaryMonth.paid || 0) : 0);
+        const pending = Math.max(0, total - paid);
+        totalMonthsDue += pending;
+        return {
+          ...m,
+          existing: {
+            total,
+            paid,
+            status: summaryMonth?.status || dueData?.status || "due",
+            lastPaidAt: summaryMonth?.lastPaidAt || dueData?.lastPaidAt || null,
+            headsSnapshot: (dueData?.headsSnapshot?.length ? dueData.headsSnapshot : null)
+              || (summaryMonth?.headsSnapshot?.length ? summaryMonth.headsSnapshot : null)
+              || m.headsSnapshot,
+          },
+          pending,
+        };
+      });
+
+      const totalFeeToSettle = totalFlexibleAmount + totalMonthsDue;
+      const discountValue = Number(payment.discountValue || 0);
+      if (isNaN(discountValue) || discountValue < 0) throw new Error("Invalid discount value");
+
+      const discountAmount =
+        payment.discountType === "percent"
+          ? Math.round((totalFeeToSettle * discountValue) / 100)
+          : discountValue;
+
+      if (totalFeeToSettle <= 0) {
+        throw new Error("Selected fee items are already paid");
+      }
+      if (paidAmount + discountAmount > totalFeeToSettle) {
+        throw new Error(`Paid amount + discount cannot exceed net payable (₹${totalFeeToSettle})`);
+      }
+
       let remaining = paidAmount + discountAmount;
-      const allocations = [];
-
-      const totalFlexible = flexibleItems.reduce((s, f) => s + Number(f.amount), 0);
-      if (flexibleItems.length && remaining < totalFlexible) {
+      if (flexibleItems.length && remaining < totalFlexibleAmount) {
         throw new Error("Paid amount must clear flexible fees first");
       }
 
+      bookSnapshots.forEach((snap, index) => {
+        const ref = refs[index];
+        if (!snap.exists) {
+          tx.set(ref, {
+            ...emptyBook,
+            collections: {
+              ...emptyBook.collections,
+              total: paidAmount,
+              [payType]: paidAmount,
+            },
+            net: paidAmount,
+            transactions: 1,
+            transactionsCollection: 1,
+            updatedAt: FieldValue.serverTimestamp(),
+          });
+        } else {
+          tx.update(ref, {
+            "collections.total": FieldValue.increment(paidAmount),
+            [`collections.${payType}`]: FieldValue.increment(paidAmount),
+            net: FieldValue.increment(paidAmount),
+            transactions: FieldValue.increment(1),
+            transactionsCollection: FieldValue.increment(1),
+            updatedAt: FieldValue.serverTimestamp(),
+          });
+        }
+      });
+
+      tx.set(counterRef, { current: next, updatedAt: nowServer }, { merge: true });
+      receiptNo = `RCPT/${branchCode}/${sessionId}/${String(next).padStart(6, "0")}`;
+
+      const allocations = [];
       for (const f of flexibleItems) {
+        const fAmt = Number(f.amount);
         allocations.push({
           type: "flexible",
           id: f.id,
           headId: f.headId,
           label: f.label,
-          amount: f.amount,
-          payable: f.amount,
+          amount: fAmt,
+          payable: fAmt,
           paidAt: nowTs,
         });
         summary.flexible.push({
           id: f.id,
           headId: f.headId,
           name: f.label,
-          amount: f.amount,
+          amount: fAmt,
           status: "paid",
           paidAt: nowTs,
         });
-        remaining -= f.amount;
-        summary.totals.totalPaid += f.amount;
+        remaining -= fAmt;
+        summary.totals.totalPaid += fAmt;
       }
 
-      const normalizedMonths = months
-        .map(m => {
-          const amt = Number(m.amount);
-          if (isNaN(amt) || amt <= 0) throw new Error(`Invalid amount for month period`);
-          return {
-            period: m.key || m.period,
-            amount: amt,
-            headsSnapshot: m.headsSnapshot || [],
-          };
-        })
-        .sort((a, b) => {
-          const getScore = (p) => {
-            if (p.startsWith("occasional-")) return 1;
-            if (p.startsWith("one-time-") || p.startsWith("onetime-")) return 2;
-            return 3;
-          };
-          const scoreA = getScore(a.period);
-          const scoreB = getScore(b.period);
-          if (scoreA !== scoreB) return scoreA - scoreB;
-          return a.period.localeCompare(b.period);
-        });
-
-      for (const { period, amount, headsSnapshot } of normalizedMonths) {
-        const existing = summary.months[period] || {
-          total: amount,
-          paid: 0,
-          status: "due",
-          lastPaidAt: null,
-          headsSnapshot,
-        };
-
-        if (!existing.headsSnapshot || !existing.headsSnapshot.length) {
-          existing.headsSnapshot = headsSnapshot;
-        }
-
-        const pending = existing.total - existing.paid;
-
+      for (const { period, amount, duesRef, existing, pending } of resolvedMonths) {
         const payNow = pending > 0 ? Math.min(pending, remaining) : 0;
         existing.paid += payNow;
-        existing.status = existing.paid === existing.total ? "paid" : (existing.paid > 0 ? "partial" : "due");
+        existing.status = existing.paid >= existing.total ? "paid" : (existing.paid > 0 ? "partial" : "due");
         if (payNow > 0) existing.lastPaidAt = nowTs;
 
         summary.months[period] = existing;
-
-        const duesRef = branchRef
-          .collection("fees")
-          .doc("dues")
-          .collection("items")
-          .doc(`${studentId}_${sessionId}_${period}`);
 
         tx.set(
           duesRef,
@@ -241,7 +249,7 @@ export async function POST(req) {
             headsSnapshot: existing.headsSnapshot,
             total: existing.total,
             paid: existing.paid,
-            due: existing.total - existing.paid,
+            due: Math.max(0, existing.total - existing.paid),
             status: existing.status,
             lastPaidAt: payNow > 0 ? nowTs : (existing.lastPaidAt || null),
             updatedAt: nowServer,
@@ -259,48 +267,34 @@ export async function POST(req) {
             payable: amount,
             paidAt: nowTs,
           });
-
           remaining -= payNow;
           summary.totals.totalPaid += payNow;
         }
       }
 
       summary.totals.totalDiscount = (summary.totals.totalDiscount || 0) + discountAmount;
-
-      const totalMonthFees = Object.values(summary.months).reduce((s, m) => s + m.total, 0);
-      const totalFlexFees = summary.flexible.reduce((s, f) => s + f.amount, 0);
-
+      const totalMonthFees = Object.values(summary.months).reduce((s, m) => s + Number(m.total || 0), 0);
+      const totalFlexFees = summary.flexible.reduce((s, f) => s + Number(f.amount || 0), 0);
       summary.totals.totalFee = totalMonthFees + totalFlexFees;
-      summary.totals.totalDue = summary.totals.totalFee - summary.totals.totalPaid;
+      summary.totals.totalDue = Math.max(0, summary.totals.totalFee - summary.totals.totalPaid);
       summary.lastPaymentAt = nowServer;
       summary.updatedAt = nowServer;
 
       if (discountAmount > 0) {
-        tx.set(
-          branchRef
-            .collection("fees")
-            .doc("ledger")
-            .collection("items")
-            .doc(),
-          {
-            type: "discount",
-            direction: "debit",
-            amount: discountAmount,
-            studentId,
-            appId,
-            sessionId,
-            receiptNo,
-            remark: payment.remark || "Fee Discount",
-            createdAt: nowServer,
-            createdDay: formatDate(),
-            createdMonth: formatMonth(),
-            createdBy: {
-              id: user.uid,
-              name: user.name,
-              role: user.role,
-            },
-          }
-        );
+        tx.set(branchRef.collection("fees").doc("ledger").collection("items").doc(), {
+          type: "discount",
+          direction: "debit",
+          amount: discountAmount,
+          studentId,
+          appId,
+          sessionId,
+          receiptNo,
+          remark: payment.remark || "Fee Discount",
+          createdAt: nowServer,
+          createdDay: formatDate(),
+          createdMonth: formatMonth(),
+          createdBy: { id: user.uid, name: user.name, role: user.role },
+        });
       }
 
       tx.set(ledgerRef, {
@@ -311,16 +305,12 @@ export async function POST(req) {
         appId,
         sessionId,
         receiptNo,
-        paymentMode: payment.payType || "cash",
+        paymentMode: payType,
         remark: payment.remark || "",
         createdAt: nowServer,
         createdDay: formatDate(),
         createdMonth: formatMonth(),
-        createdBy: {
-          id: user.uid,
-          name: user.name,
-          role: user.role,
-        },
+        createdBy: { id: user.uid, name: user.name, role: user.role },
       });
 
       tx.set(summaryRef, summary, { merge: true });
@@ -330,11 +320,7 @@ export async function POST(req) {
         studentId,
         appId,
         sessionId,
-        collectedBy: {
-          id: user.uid,
-          name: user.name,
-          role: user.role,
-        },
+        collectedBy: { id: user.uid, name: user.name, role: user.role },
         items: allocations,
         paidAmount,
         discount: {
@@ -344,17 +330,14 @@ export async function POST(req) {
           baseAmount: totalFeeToSettle,
         },
         remark: payment.remark || "",
-        paymentMode: payment.payType || "cash",
+        paymentMode: payType,
         createdAt: nowServer,
       });
     });
 
-    return NextResponse.json({ success: true, receiptNo });
+    return NextResponse.json({ success: true, receiptNo, duplicate: isDuplicate });
   } catch (err) {
     console.error("Fee collect transaction error:", err);
-    return NextResponse.json(
-      { message: err.message || "Failed to collect fee" },
-      { status: 500 }
-    );
+    return NextResponse.json({ message: err.message || "Failed to collect fee" }, { status: 500 });
   }
 }

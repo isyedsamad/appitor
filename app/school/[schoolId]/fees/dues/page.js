@@ -27,11 +27,13 @@ import RequirePermission from "@/components/school/RequirePermission";
 import { toast } from "react-toastify";
 import Link from "next/link";
 import secureAxios from "@/lib/secureAxios";
+import { resolveStudentMonthlyRows } from "@/lib/school/fees/feeResolver";
 
 export default function FeeDuesPage() {
   const { schoolUser, setLoading, classData, currentSession, sessionList } = useSchool();
   const { branch, branchInfo } = useBranch();
   const [dues, setDues] = useState([]);
+  const [heads, setHeads] = useState([]);
   const [selectedStudents, setSelectedStudents] = useState([]);
 
   const [filters, setFilters] = useState({
@@ -41,6 +43,13 @@ export default function FeeDuesPage() {
     period: "",
     status: "all",
   });
+
+  useEffect(() => {
+    if (!schoolUser || !branch) return;
+    getDocs(collection(db, "schools", schoolUser.schoolId, "branches", branch, "fees", "config_heads", "items"))
+      .then(snap => setHeads(snap.docs.map(d => ({ id: d.id, ...d.data() }))))
+      .catch(() => {});
+  }, [schoolUser, branch]);
 
   useEffect(() => {
     if (currentSession && !filters.session) {
@@ -76,36 +85,69 @@ export default function FeeDuesPage() {
       }
 
       const predictedDueIds = students.map(s => `${s.uid}_${filters.session}_${filters.period}`);
-      const chunks = [];
-      for (let i = 0; i < predictedDueIds.length; i += 10) {
-        chunks.push(predictedDueIds.slice(i, i + 10));
+      const predictedProfileIds = students.map(s => `${s.uid}_${filters.session}`);
+      const dueChunks = [];
+      const profileChunks = [];
+      for (let i = 0; i < students.length; i += 10) {
+        dueChunks.push(predictedDueIds.slice(i, i + 10));
+        profileChunks.push(predictedProfileIds.slice(i, i + 10));
       }
 
-      const baseRef = collection(db, "schools", schoolUser.schoolId, "branches", branch, "fees", "dues", "items");
+      const duesBaseRef = collection(db, "schools", schoolUser.schoolId, "branches", branch, "fees", "dues", "items");
+      const profilesBaseRef = collection(db, "schools", schoolUser.schoolId, "branches", branch, "fees", "student_profiles", "items");
       const duesMap = {};
-      const promises = chunks.map(async chunk => {
-        const q = query(baseRef, where("__name__", "in", chunk));
-        const docsSnap = await getDocs(q);
-        docsSnap.forEach(d => {
-          duesMap[d.id] = { id: d.id, ...d.data() };
-        });
-      });
+      const profilesMap = {};
 
-      await Promise.all(promises);
+      await Promise.all([
+        ...dueChunks.map(async chunk => {
+          const docsSnap = await getDocs(query(duesBaseRef, where("__name__", "in", chunk)));
+          docsSnap.forEach(d => {
+            duesMap[d.id] = { id: d.id, ...d.data() };
+          });
+        }),
+        ...profileChunks.map(async chunk => {
+          const docsSnap = await getDocs(query(profilesBaseRef, where("__name__", "in", chunk)));
+          docsSnap.forEach(d => {
+            const pData = d.data();
+            profilesMap[pData.studentId || d.id.split("_")[0]] = pData;
+          });
+        }),
+      ]);
+
       const finalizedDues = students.map(student => {
         const targetId = `${student.uid}_${filters.session}_${filters.period}`;
         const foundDue = duesMap[targetId];
-
+        if (foundDue) {
+          return {
+            studentId: student.uid,
+            appId: student.appId,
+            studentName: student.name,
+            rollNo: student.rollNo,
+            period: filters.period,
+            total: foundDue.total || 0,
+            paid: foundDue.paid || 0,
+            due: foundDue.due ?? Math.max(0, (foundDue.total || 0) - (foundDue.paid || 0)),
+            status: foundDue.status || "due",
+          };
+        }
+        const resolved = resolveStudentMonthlyRows({
+          student: { id: student.uid, className: filters.class },
+          heads,
+          profile: profilesMap[student.uid] || null,
+          dues: [],
+          months: [{ key: filters.period, label: filters.period }],
+        })[0];
+        const expectedTotal = resolved?.total || 0;
         return {
           studentId: student.uid,
           appId: student.appId,
           studentName: student.name,
           rollNo: student.rollNo,
           period: filters.period,
-          total: foundDue ? (foundDue.total || 0) : 0,
-          paid: foundDue ? (foundDue.paid || 0) : 0,
-          due: foundDue ? (foundDue.due || 0) : 0,
-          status: foundDue ? foundDue.status : "unassigned",
+          total: expectedTotal,
+          paid: 0,
+          due: expectedTotal,
+          status: expectedTotal > 0 ? "due" : "unassigned",
         };
       });
 

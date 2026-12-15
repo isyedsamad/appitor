@@ -70,9 +70,13 @@ export default function FeeReceiptsPage() {
                     limit(PAGE_SIZE)
                 );
             } else {
+                const raw = queryText.trim().toUpperCase();
+                const bCode = String(branchInfo?.appitorCode || "").trim().toUpperCase();
+                const formattedId = bCode && !raw.startsWith(bCode) ? `${bCode}${raw}` : raw;
+                if (formattedId !== queryText) setQueryText(formattedId);
                 q = query(
                     baseRef,
-                    where("appId", "==", queryText.toUpperCase()),
+                    where("appId", "==", formattedId),
                     orderBy("createdAt", "desc"),
                     ...(loadMore && lastDoc ? [startAfter(lastDoc)] : []),
                     limit(PAGE_SIZE)
@@ -264,7 +268,12 @@ export default function FeeReceiptsPage() {
                                                 {formatDateSlash(r.createdAt?.toDate())}
                                             </td>
                                             <td className="px-4 py-2 text-right font-bold text-(--primary)">
-                                                ₹ {(r.paidAmount || r.amount)?.toLocaleString()}
+                                                <div>₹ {(r.paidAmount || r.amount)?.toLocaleString()}</div>
+                                                {Number(r.refundedAmount || 0) > 0 && (
+                                                    <div className="text-[11px] font-medium text-(--danger)">
+                                                        Refunded: ₹ {Number(r.refundedAmount).toLocaleString()}
+                                                    </div>
+                                                )}
                                             </td>
                                             <td className="px-4 py-2 text-right">
                                                 <button

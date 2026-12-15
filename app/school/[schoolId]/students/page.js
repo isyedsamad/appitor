@@ -89,13 +89,12 @@ export default function StudentsListPage() {
     let tempId = searchId.trim();
     if (!tempId) return;
 
-    const appCode = branchInfo?.appitorCode || "";
-    let finalId = tempId;
-
-    if (appCode && tempId.charAt(0).toUpperCase() !== appCode.toUpperCase()) {
-      finalId = appCode + tempId;
+    const appCode = String(branchInfo?.appitorCode || "").trim().toUpperCase();
+    let finalId = tempId.toUpperCase();
+    if (appCode && !finalId.startsWith(appCode)) {
+      finalId = appCode + finalId;
     }
-    finalId = finalId.toUpperCase();
+    setSearchId(finalId);
 
     setLoading(true);
     try {

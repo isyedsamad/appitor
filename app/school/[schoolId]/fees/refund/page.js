@@ -7,6 +7,7 @@ import { db } from "@/lib/firebase";
 import { useSchool } from "@/context/SchoolContext";
 import { useBranch } from "@/context/BranchContext";
 import RequirePermission from "@/components/school/RequirePermission";
+import { canManage } from "@/lib/school/permissionUtils";
 import { toast } from "react-toastify";
 import secureAxios from "@/lib/secureAxios";
 import { formatDateSlash } from "@/lib/dateUtils";
@@ -34,10 +35,13 @@ export default function RefundPage() {
   const [refundRemark, setRefundRemark] = useState('');
   const [payType, setPayType] = useState('cash');
   const [showConfirmModal, setShowConfirmModal] = useState(false);
+  const currentPlan = branchInfo?.plan || schoolUser?.plan || "trial";
+  const editable = canManage(schoolUser, "fee.operations.manage", currentPlan);
   useEffect(() => {
     if (searchType === "receipt") {
-      if (branchInfo?.branchCode && currentSession) {
-        setQueryText("RCPT/" + branchInfo.branchCode + "/" + currentSession + "/");
+      const code = branchInfo?.branchCode || branchInfo?.appitorCode;
+      if (code && currentSession) {
+        setQueryText("RCPT/" + code + "/" + currentSession + "/");
       }
     } else {
       setQueryText("");
@@ -71,12 +75,16 @@ export default function RefundPage() {
           where("receiptNo", "==", queryText.trim())
         );
       } else {
+        const raw = queryText.trim().toUpperCase();
+        const bCode = String(branchInfo?.appitorCode || "").trim().toUpperCase();
+        const formattedId = bCode && !raw.startsWith(bCode) ? `${bCode}${raw}` : raw;
+        setQueryText(formattedId);
         const qStudent = query(
           collection(db, 'schools', schoolUser.schoolId, 'branches', branch, 'students'),
-          where('appId', '==', queryText.toUpperCase().trim()));
+          where('appId', '==', formattedId));
         const snapStudent = await getDocs(qStudent);
         if (snapStudent.empty) {
-          toast.error('Student Not Found!');
+          toast.error(`Student Not Found (${formattedId})!`);
           return;
         }
         const studentData = snapStudent.docs[0].data();
@@ -103,14 +111,15 @@ export default function RefundPage() {
           ...d.data(),
         }))
       );
+    } catch (err) {
+      toast.error(err?.message || "Failed to search payments");
     } finally {
       setLoading(false);
     }
   };
   const groupedByItems = useMemo(() => {
     if (!openPayment) return {};
-
-    return openPayment.items.reduce((acc, i) => {
+    return (openPayment.items || []).reduce((acc, i) => {
       const key = i.type === "month" ? i.period : i.id?.toString();
       acc[key] = acc[key] || [];
       acc[key].push(i);
@@ -121,6 +130,23 @@ export default function RefundPage() {
     (s, v) => s + Number(v || 0),
     0
   );
+
+  const handleRefundCompleteBill = () => {
+    if (!openPayment) return;
+    let remaining = Math.max(0, Number(openPayment.paidAmount || 0) - Number(openPayment.refundedAmount || 0));
+    const nextMap = {};
+    Object.entries(groupedByItems).forEach(([periodOrId, items]) => {
+      if (remaining <= 0) return;
+      const item = items[0];
+      const maxRefundable = Math.max(0, Number(item.amount || 0) - Number(item.refundedAmount || 0));
+      const amt = Math.min(maxRefundable, remaining);
+      if (amt > 0) {
+        nextMap[periodOrId] = amt;
+        remaining -= amt;
+      }
+    });
+    setRefundMap(nextMap);
+  };
   const triggerRefund = () => {
     if (!openPayment) {
       toast.error("No payment selected for refund");
@@ -313,15 +339,32 @@ export default function RefundPage() {
                         {r.paymentMode}
                       </td>
                       <td className="px-6 py-4 text-right font-bold text-(--text) whitespace-nowrap">
-                        ₹ {r.paidAmount}
+                        <div>₹ {r.paidAmount}</div>
+                        {Number(r.refundedAmount || 0) > 0 && (
+                          <div className="text-[11px] font-medium text-(--danger)">
+                            Refunded: ₹ {r.refundedAmount}
+                          </div>
+                        )}
                       </td>
                       <td className="px-6 py-4 text-right">
-                        <button
-                          className="px-4 py-1.5 text-xs font-bold bg-(--status-a-bg) text-(--status-a-text) border border-(--status-a-border) rounded-lg shadow-sm hover:opacity-80 transition-all"
-                          onClick={() => setOpenPayment(r)}
-                        >
-                          Refund
-                        </button>
+                        {Number(r.refundedAmount || 0) >= Number(r.paidAmount || 0) ? (
+                          <span className="text-xs font-medium px-2.5 py-1 rounded-md bg-(--bg) border border-(--border) text-(--text-muted)">
+                            Fully Refunded
+                          </span>
+                        ) : editable ? (
+                          <button
+                            className="px-4 py-1.5 text-xs font-bold bg-(--status-a-bg) text-(--status-a-text) border border-(--status-a-border) rounded-lg shadow-sm hover:opacity-80 transition-all cursor-pointer"
+                            onClick={() => {
+                              setRefundMap({});
+                              setRefundRemark("");
+                              setOpenPayment(r);
+                            }}
+                          >
+                            Refund
+                          </button>
+                        ) : (
+                          <span className="text-xs text-(--text-muted)">View Only</span>
+                        )}
                       </td>
                     </tr>
                   ))
@@ -389,7 +432,7 @@ export default function RefundPage() {
                       <div className="flex justify-between">
                         <span className="text-(--text-muted)">Collected At</span>
                         <span>
-                          {formatDateSlash(openPayment.createdAt.toDate())}
+                          {openPayment.createdAt?.toDate ? formatDateSlash(openPayment.createdAt.toDate()) : "-"}
                         </span>
                       </div>
                       <div className="flex justify-between">
@@ -398,6 +441,13 @@ export default function RefundPage() {
                           ₹ {totalRefund}
                         </span>
                       </div>
+                      <button
+                        type="button"
+                        onClick={handleRefundCompleteBill}
+                        className="w-full mt-2 py-2 px-3 rounded-lg bg-(--danger)/10 hover:bg-(--danger) text-(--danger) hover:text-white border border-(--danger)/30 text-xs font-semibold transition cursor-pointer"
+                      >
+                        Refund Complete Bill
+                      </button>
                     </div>
                     <div className="border border-(--border) rounded-xl p-4 flex flex-col gap-3">
                       <div className="flex flex-col gap-1">
@@ -431,7 +481,8 @@ export default function RefundPage() {
                   <div className="md:col-span-8 space-y-4">
                     {Object.entries(groupedByItems).map(([periodOrId, items]) => {
                       const item = items[0];
-                      const maxRefundable = item.amount - (item.refundedAmount || 0);
+                      const receiptRemaining = Math.max(0, Number(openPayment.paidAmount || 0) - Number(openPayment.refundedAmount || 0));
+                      const maxRefundable = Math.min(Math.max(0, Number(item.amount || 0) - Number(item.refundedAmount || 0)), receiptRemaining);
                       const isFullyRefunded = maxRefundable <= 0;
 
                       return (
@@ -442,8 +493,12 @@ export default function RefundPage() {
                           <div className="flex bg-(--bg) border-b border-(--border) rounded-t-xl py-3 px-4 flex-col md:flex-row md:justify-between md:items-center gap-1">
                             <div className="font-semibold text-(--primary) text-md">
                               {item.type === "month" ? (
-                                item.period.startsWith("one-time-") || item.period.startsWith("onetime-") ? (
-                                  `One-time Fee: ${item.headsSnapshot?.[0]?.headName || "One-Time Fee"}`
+                                (item.period.startsWith("one_time-") || item.period.startsWith("one-time-") || item.period.startsWith("onetime-")) ? (
+                                  `One-Time Fee: ${item.headsSnapshot?.[0]?.headName || "One-Time Fee"}`
+                                ) : item.period.startsWith("yearly-") ? (
+                                  `Yearly Fee: ${item.headsSnapshot?.[0]?.headName || "Yearly Fee"}`
+                                ) : item.period.startsWith("term-") ? (
+                                  `Term #${item.period.split("-").pop()}: ${item.headsSnapshot?.[0]?.headName || "Term Fee"}`
                                 ) : item.period.startsWith("occasional-") ? (
                                   formatOccasionalLabel(item.period, item.headsSnapshot)
                                 ) : (
@@ -454,7 +509,7 @@ export default function RefundPage() {
                               )}
                             </div>
                             <div className="text-xs font-medium text-(--text-muted)">
-                              Paid on {formatDateSlash(item.paidAt.toDate())}
+                              Paid on {item.paidAt?.toDate ? formatDateSlash(item.paidAt.toDate()) : "-"}
                             </div>
                           </div>
                           <div className="px-5 pb-4 space-y-2">
@@ -491,23 +546,37 @@ export default function RefundPage() {
                               ) : (
                                 <>
                                   <p className="text-xs font-semibold text-(--status-a-text) mb-1">Refund Amount</p>
-                                  <input
-                                    type="number"
-                                    min={0}
-                                    max={maxRefundable}
-                                    value={refundMap[periodOrId] || ""}
-                                    onChange={(e) => {
-                                      let val = Number(e.target.value || 0);
-                                      if (val < 0) val = 0;
-                                      if (val > maxRefundable) val = maxRefundable;
-                                      setRefundMap(prev => ({
-                                        ...prev,
-                                        [periodOrId]: val || ""
-                                      }));
-                                    }}
-                                    className="input w-full"
-                                    placeholder={`Refund amount (max ₹${maxRefundable})`}
-                                  />
+                                  <div className="flex gap-2 items-center">
+                                    <input
+                                      type="number"
+                                      min={0}
+                                      max={maxRefundable}
+                                      value={refundMap[periodOrId] || ""}
+                                      onChange={(e) => {
+                                        let val = Number(e.target.value || 0);
+                                        if (val < 0) val = 0;
+                                        if (val > maxRefundable) val = maxRefundable;
+                                        setRefundMap(prev => ({
+                                          ...prev,
+                                          [periodOrId]: val || ""
+                                        }));
+                                      }}
+                                      className="input flex-1 h-10"
+                                      placeholder={`Refund amount (max ₹${maxRefundable})`}
+                                    />
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        setRefundMap(prev => ({
+                                          ...prev,
+                                          [periodOrId]: maxRefundable
+                                        }))
+                                      }
+                                      className="h-10 px-3 rounded-lg bg-(--danger)/10 hover:bg-(--danger) text-(--danger) hover:text-white border border-(--danger)/30 text-xs font-semibold whitespace-nowrap transition cursor-pointer"
+                                    >
+                                      Refund Full
+                                    </button>
+                                  </div>
                                 </>
                               )}
                             </div>
