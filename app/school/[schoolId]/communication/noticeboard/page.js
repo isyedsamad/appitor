@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Megaphone, Plus, Search, Save, X, Trash2, AlertCircle } from "lucide-react";
+import { Megaphone, Plus, Search, Save, X, Trash2, AlertCircle, MessageSquare } from "lucide-react";
 import RequirePermission from "@/components/school/RequirePermission";
 import { useSchool } from "@/context/SchoolContext";
 import { useBranch } from "@/context/BranchContext";
@@ -11,6 +11,7 @@ import { doc, getDoc } from "firebase/firestore";
 import { db } from "@/lib/firebase";
 import { toast } from "react-toastify";
 import { useTheme } from "next-themes";
+import WhatsAppSendModal from "@/components/school/communication/WhatsAppSendModal";
 
 export default function NoticeboardPage() {
   const { theme } = useTheme();
@@ -20,10 +21,13 @@ export default function NoticeboardPage() {
   const canManage = canManageHelper(schoolUser, "communication.noticeboard.manage", currentPlan);
   const canDelete = canManage;
   const [sendPush, setSendPush] = useState(true);
+  const [sendWhatsApp, setSendWhatsApp] = useState(false);
+  const [waNotice, setWaNotice] = useState(null);
   const [filters, setFilters] = useState({
     sessionId: schoolUser?.currentSession || "",
   });
   const [noticeDoc, setNoticeDoc] = useState(null);
+  const [searched, setSearched] = useState(false);
   const [openAdd, setOpenAdd] = useState(false);
   const [form, setForm] = useState({
     sessionId: "",
@@ -57,6 +61,12 @@ export default function NoticeboardPage() {
     }
   }, [schoolUser?.currentSession]);
 
+  useEffect(() => {
+    if (schoolUser?.schoolId && branch && filters.sessionId) {
+      searchNotices();
+    }
+  }, [schoolUser?.schoolId, branch, filters.sessionId]);
+
   async function searchNotices() {
     if (!filters.sessionId) return;
     setLoading(true);
@@ -74,6 +84,7 @@ export default function NoticeboardPage() {
       );
       const snap = await getDoc(ref);
       setNoticeDoc(snap.exists() ? snap.data() : null);
+      setSearched(true);
     } finally {
       setLoading(false);
     }
@@ -93,6 +104,7 @@ export default function NoticeboardPage() {
         sendPush,
       });
       toast.success("Notice published successfully");
+      const waPayload = sendWhatsApp ? { title: form.title, description: form.description } : null;
       setOpenAdd(false);
       setForm({
         sessionId: schoolUser?.currentSession || "",
@@ -102,7 +114,9 @@ export default function NoticeboardPage() {
         priority: "normal",
         expiresAt: "",
       });
+      setSendWhatsApp(false);
       searchNotices();
+      if (waPayload) setWaNotice(waPayload);
     } catch (err) {
       toast.error(err?.response?.data?.message || "Failed");
     } finally {
@@ -166,9 +180,11 @@ export default function NoticeboardPage() {
             <select
               className="input"
               value={filters.sessionId}
-              onChange={(e) =>
-                setFilters({ sessionId: e.target.value })
-              }
+              onChange={(e) => {
+                setFilters({ sessionId: e.target.value });
+                setNoticeDoc(null);
+                setSearched(false);
+              }}
             >
               <option value="">Select Session</option>
               {sessionList?.map((s) => (
@@ -185,14 +201,26 @@ export default function NoticeboardPage() {
             <Search size={16} /> Search
           </button>
         </div>
-        {!noticeDoc && (
-          <div className="text-center text-sm text-(--text-muted) py-12">
-            Search to view notices
+        {!searched && (
+          <div className="flex flex-col items-center justify-center py-16 px-4 bg-(--bg-card) border border-dashed border-(--border) rounded-2xl text-center">
+            <div className="w-14 h-14 rounded-2xl bg-(--bg) border border-(--border) flex items-center justify-center text-(--text-muted) mb-4">
+              <Search size={24} />
+            </div>
+            <h3 className="text-base font-semibold text-(--text)">Search Noticeboard</h3>
+            <p className="text-xs font-medium text-(--text-muted) mt-1 max-w-xs">
+              Select an academic session above and click <span className="text-(--primary) font-semibold">Search</span> to view published notices.
+            </p>
           </div>
         )}
-        {noticeDoc && notices.length === 0 && (
-          <div className="text-center text-sm text-(--text-muted) py-12">
-            No notices available for this session
+        {searched && notices.length === 0 && (
+          <div className="flex flex-col items-center justify-center py-16 px-4 bg-(--bg-card) border border-dashed border-(--border) rounded-2xl text-center">
+            <div className="w-14 h-14 rounded-2xl bg-(--bg) border border-(--border) flex items-center justify-center text-(--text-muted) mb-4">
+              <Megaphone size={24} />
+            </div>
+            <h3 className="text-base font-semibold text-(--text)">No Notices Found</h3>
+            <p className="text-xs font-medium text-(--text-muted) mt-1 max-w-xs">
+              No notices have been published for this session yet. Click <span className="font-semibold text-(--text)">Create Notice</span> to publish one.
+            </p>
           </div>
         )}
         {notices.length > 0 && (
@@ -230,14 +258,23 @@ export default function NoticeboardPage() {
                   <p className="text-xs text-(--text-muted)">
                     {n.createdByName} • {formatDate(n.createdAt)}
                   </p>
-                  {canDelete && (
+                  <div className="flex items-center gap-2">
                     <button
-                      onClick={() => deleteNotice(n.noticeId)}
-                      className="text-(--danger) px-2"
+                      type="button"
+                      onClick={() => setWaNotice({ title: n.title, description: n.description })}
+                      className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold flex items-center gap-1 cursor-pointer transition"
                     >
-                      <Trash2 size={14} />
+                      <MessageSquare size={12} /> WA
                     </button>
-                  )}
+                    {canDelete && (
+                      <button
+                        onClick={() => deleteNotice(n.noticeId)}
+                        className="text-(--danger) px-2"
+                      >
+                        <Trash2 size={14} />
+                      </button>
+                    )}
+                  </div>
                 </div>
               </div>
             ))}
@@ -371,10 +408,36 @@ export default function NoticeboardPage() {
                       </p>
                     </div>
                   </label>
+                  <div
+                    onClick={() => setSendWhatsApp(v => !v)}
+                    className={`flex items-center justify-between gap-3 border-2 rounded-lg px-4 py-3 cursor-pointer transition mt-2
+                      ${sendWhatsApp
+                        ? "border-emerald-500 bg-emerald-500/10"
+                        : "border-(--border)"
+                      }
+                    `}
+                  >
+                    <div className="flex flex-col">
+                      <p className="text-sm font-semibold text-emerald-700 flex items-center gap-1.5">
+                        <MessageSquare size={14} /> Send on WhatsApp
+                      </p>
+                      <p className="text-xs font-medium text-(--text-muted)">
+                        Open WhatsApp broadcast popup after clicking Publish Notice
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={sendWhatsApp}
+                      className={`relative w-9 h-5 p-0 border-0 rounded-full transition-colors shrink-0 ${sendWhatsApp ? "bg-emerald-600" : "bg-gray-300 dark:bg-gray-700"}`}
+                    >
+                      <span className={`absolute top-0.5 w-4 h-4 rounded-full bg-white shadow transition-all ${sendWhatsApp ? "left-[18px]" : "left-0.5"}`} />
+                    </button>
+                  </div>
                 </div>
               </div>
               <div className="px-5 py-4 border-t border-(--border) flex justify-end gap-3">
-                <button className="btn-outline">Cancel</button>
+                <button type="button" onClick={() => setOpenAdd(false)} className="btn-outline">Cancel</button>
                 <button
                   onClick={saveNotice}
                   className="btn-primary flex justify-center items-center gap-2"
@@ -386,6 +449,24 @@ export default function NoticeboardPage() {
           </div>
         )}
       </div>
+      <WhatsAppSendModal
+        open={Boolean(waNotice)}
+        onClose={() => setWaNotice(null)}
+        branch={branch}
+        triggerKey="general_notice"
+        title="Broadcast Notice on WhatsApp"
+        targetType="school"
+        initialParams={{
+          schoolName: schoolUser?.schoolName || "-",
+          title: waNotice?.title || "-",
+          message: String(waNotice?.description || "-").replace(/\s+/g, " ").trim(),
+        }}
+        paramFields={[
+          { key: "title", label: "Notice Title", index: 4 },
+          { key: "message", label: "Notice Message", index: 5 },
+        ]}
+        sampleText={`*Notice from ${schoolUser?.schoolName || "-"}*\nDear Parent, regarding *Student* (Class -), please note the update on *{{4}}*: {{5}}.\nPlease contact the school for any queries.`}
+      />
     </RequirePermission>
   );
 }

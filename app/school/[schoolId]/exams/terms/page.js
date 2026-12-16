@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { BookOpen, Plus, Trash2, CheckCircle2, Search, X, Save, CalendarRange, Wallet, Filter, AlertTriangle, RefreshCcw } from "lucide-react";
+import { BookOpen, Plus, Trash2, CheckCircle2, Search, X, Save, CalendarRange, Wallet, Filter, AlertTriangle, RefreshCcw, MessageSquare } from "lucide-react";
 import RequirePermission from "@/components/school/RequirePermission";
 import { useSchool } from "@/context/SchoolContext";
 import { useBranch } from "@/context/BranchContext";
@@ -11,6 +11,7 @@ import secureAxios from "@/lib/secureAxios";
 import { toast } from "react-toastify";
 import { formatDate, formatInputDate } from "@/lib/dateUtils";
 import { hasPermission } from "@/lib/school/permissionUtils";
+import WhatsAppSendModal from "@/components/school/communication/WhatsAppSendModal";
 
 export default function ExamTermsPage() {
   const { schoolUser, sessionList, setLoading, currentSession } = useSchool();
@@ -35,6 +36,7 @@ export default function ExamTermsPage() {
 
   const [searched, setSearched] = useState(false);
   const [openAdd, setOpenAdd] = useState(false);
+  const [waTerm, setWaTerm] = useState(null);
   const [form, setForm] = useState({
     name: "",
     startDate: "",
@@ -198,7 +200,7 @@ export default function ExamTermsPage() {
             Search
           </button>
         </div>
-        
+
         {searched && (
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <SummaryCard label="Total Terms" value={total} color="primary" isCount />
@@ -275,22 +277,31 @@ export default function ExamTermsPage() {
                       ) : (
                         <span className="text-xs text-(--text-muted)">—</span>
                       )}
-                      
-                      {canManage && (
+
+                      <div className="flex items-center gap-2">
                         <button
-                          onClick={() => deleteTerm(t.id)}
-                          disabled={isDeclared}
-                          className={`text-sm btn-outline font-medium flex items-center gap-1 transition
-                            ${isDeclared 
-                              ? "opacity-40 cursor-not-allowed border-transparent text-(--text-muted)" 
-                              : "text-(--danger) border-(--danger)/10 hover:bg-(--danger)/5"
-                            }
-                          `}
+                          type="button"
+                          onClick={() => setWaTerm(t)}
+                          className="px-4 py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold flex items-center gap-2 cursor-pointer transition"
                         >
-                          <Trash2 size={15} />
-                          Delete
+                          <MessageSquare size={14} /> WhatsApp
                         </button>
-                      )}
+                        {canManage && (
+                          <button
+                            onClick={() => deleteTerm(t.id)}
+                            disabled={isDeclared}
+                            className={`text-sm btn-outline font-medium flex items-center gap-1 transition
+                              ${isDeclared
+                                ? "opacity-40 cursor-not-allowed border-transparent text-(--text-muted)"
+                                : "text-(--danger) border-(--danger)/10 hover:bg-(--danger)/5"
+                              }
+                            `}
+                          >
+                            <Trash2 size={15} />
+                            Delete
+                          </button>
+                        )}
+                      </div>
                     </div>
                   </div>
                 );
@@ -335,6 +346,21 @@ export default function ExamTermsPage() {
         )}
 
       </div>
+      <WhatsAppSendModal
+        open={Boolean(waTerm)}
+        onClose={() => setWaTerm(null)}
+        branch={branch}
+        triggerKey="exam_schedule"
+        title="Notify Exam Schedule on WhatsApp"
+        targetType="school"
+        initialParams={{
+          examName: waTerm?.name || "-",
+          startDate: waTerm?.startDate ? formatDate(new Date(waTerm.startDate)) : "-",
+          time: "-",
+          schoolName: schoolUser?.schoolName || "-",
+        }}
+        sampleText={`Exam Notice from *${schoolUser?.schoolName || "-"}*:\nThe *${waTerm?.name || "-"}* examinations for *Student* (Class -) begin on ${waTerm?.startDate ? formatDate(new Date(waTerm.startDate)) : "-"} at -.\nPlease ensure your ward reports timely.`}
+      />
     </RequirePermission>
   );
 }

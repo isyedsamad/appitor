@@ -42,18 +42,25 @@ export async function POST(req) {
             .doc("whatsapp")
             .collection("logs")
             .doc(logId);
-          await logRef.set(
-            {
-              [`statusCounts.${status}`]: FieldValue.increment(1),
-              [`recipientStatuses.${msgId}`]: {
-                status,
-                timestamp: st.timestamp || null,
-                error: st.errors?.[0]?.message || null,
+          await adminDb.runTransaction(async tx => {
+            const logSnap = await tx.get(logRef);
+            if (!logSnap.exists) return;
+            const prevStatus = logSnap.data()?.recipientStatuses?.[msgId]?.status;
+            if (prevStatus === status) return;
+            tx.set(
+              logRef,
+              {
+                [`statusCounts.${status}`]: FieldValue.increment(1),
+                [`recipientStatuses.${msgId}`]: {
+                  status,
+                  timestamp: st.timestamp || null,
+                  error: st.errors?.[0]?.message || null,
+                },
+                updatedAt: FieldValue.serverTimestamp(),
               },
-              updatedAt: FieldValue.serverTimestamp(),
-            },
-            { merge: true }
-          );
+              { merge: true }
+            );
+          });
         }
       }
     }

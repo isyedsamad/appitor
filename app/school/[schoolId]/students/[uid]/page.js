@@ -26,7 +26,9 @@ import {
   Download,
   ExternalLink,
   X,
-  Zap
+  Zap,
+  MessageSquare,
+  Phone
 } from "lucide-react";
 import { doc, getDoc, collection, getDocs, query, where } from "firebase/firestore";
 import { db } from "@/lib/firebase";
@@ -40,6 +42,7 @@ import RequirePermission from "@/components/school/RequirePermission";
 import { canManage } from "@/lib/school/permissionUtils";
 import { buildMonthsForSession } from "@/lib/school/fees/monthUtil";
 import { generateReceiptPDF } from "@/lib/exports/fees/receiptPdf";
+import WhatsAppSendModal from "@/components/school/communication/WhatsAppSendModal";
 import {
   PieChart,
   Pie,
@@ -78,6 +81,7 @@ export default function StudentProfilePage() {
   const [refunds, setRefunds] = useState([]);
   const [loadingFees, setLoadingFees] = useState(false);
   const [feePeriodId, setFeePeriodId] = useState(null);
+  const [waConfig, setWaConfig] = useState(null);
   const [showPayModal, setShowPayModal] = useState(false);
   const getClassName = id => classData.find(c => c.id === id)?.name;
   const getSectionName = (cid, sid) =>
@@ -385,6 +389,11 @@ export default function StudentProfilePage() {
   const password = getDobPassword(form.dob);
   const isActive = student?.status === "active";
   async function saveProfile() {
+    const mobileVal = (form.mobile ?? form.phone ?? "").toString().trim();
+    if (mobileVal && !/^\d{10}$/.test(mobileVal)) {
+      toast.error("Mobile number must be 10 digits");
+      return;
+    }
     setSaving(true);
     setLoading(true);
     try {
@@ -397,6 +406,7 @@ export default function StudentProfilePage() {
           section: form.section,
           gender: form.gender,
           dob: form.dob,
+          mobile: mobileVal || null,
           transport: form.transport || "no",
         },
       });
@@ -527,6 +537,7 @@ export default function StudentProfilePage() {
                     <Field label="Full Name" value={form.name || ""} onChange={v => update("name", v)} icon={User} disabled={!editable} />
                     <Field label="Gender" value={form.gender || ""} onChange={v => update("gender", v)} options={["Male", "Female", "Other"]} icon={User} disabled={!editable} />
                     <Field label="Date of Birth" value={toInputDate(form.dob) || ""} onChange={v => update("dob", formatInputDate(v))} type="date" icon={Calendar} disabled={!editable} />
+                    <Field label="Mobile Number" value={form.mobile ?? form.phone ?? ""} onChange={v => update("mobile", v.replace(/\D/g, "").slice(0, 10))} placeholder="10-digit mobile number" type="tel" icon={Phone} disabled={!editable} />
                     <div className="space-y-1.5">
                       <label className="text-xs font-semibold text-(--text-muted) flex items-center gap-2">
                         <User size={12} /> Transport Facility
@@ -630,6 +641,40 @@ export default function StudentProfilePage() {
                     <h3 className="font-semibold flex items-center gap-2">
                       <TrendingUp size={16} className="text-(--primary)" /> Attendance Analytics
                     </h3>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const totalDays = Object.values(attendanceStats || {}).reduce((a, b) => a + b, 0) || 1;
+                          const pct = attendanceStats?.P ? Math.round((attendanceStats.P / totalDays) * 100) : 0;
+                          setWaConfig({
+                            triggerKey: "shortage_attendance",
+                            title: "Send Shortage Attendance Alert",
+                            initialParams: { studentName: student.name, percentage: String(pct), schoolName: schoolUser?.schoolName || "School" },
+                            paramFields: [{ key: "percentage", label: "Attendance %" }],
+                            sampleText: "Dear Parent, {{1}}'s attendance is {{2}}%, below the required minimum. - {{3}}",
+                          });
+                        }}
+                        className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-500/10 text-emerald-700 border border-emerald-500/20 hover:bg-emerald-600 hover:text-white flex items-center gap-1.5 transition cursor-pointer"
+                      >
+                        <MessageSquare size={13} /> Shortage Alert
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setWaConfig({
+                            triggerKey: "absent_alert",
+                            title: "Send Absent Alert on WhatsApp",
+                            initialParams: { studentName: student.name, date: new Date().toISOString().slice(0, 10), schoolName: schoolUser?.schoolName || "School" },
+                            paramFields: [{ key: "date", label: "Absent Date" }],
+                            sampleText: "Dear Parent, {{1}} is marked ABSENT on {{2}}. - {{3}}",
+                          });
+                        }}
+                        className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-(--danger)/10 text-(--danger) border border-(--danger)/20 hover:bg-(--danger) hover:text-white flex items-center gap-1.5 transition cursor-pointer"
+                      >
+                        <MessageSquare size={13} /> Absent Alert
+                      </button>
+                    </div>
                     <div className="flex items-center gap-2 p-1 bg-(--bg-soft) rounded-lg border border-(--border)">
                       <button
                         onClick={() => setSearchMode("month")}
@@ -788,6 +833,25 @@ export default function StudentProfilePage() {
                       <IndianRupee size={23} className="text-(--primary) bg-(--primary-soft) p-1 rounded-lg" /> Fees Overview
                     </h3>
                     <div className="flex items-center gap-3">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const totalDue = feeSummary?.totals?.totalDue ?? 0;
+                          setWaConfig({
+                            triggerKey: "fee_due",
+                            title: "Send Pending Fee Reminder",
+                            initialParams: { studentName: student.name, amount: String(totalDue), period: selectedSession, schoolName: schoolUser?.schoolName || "School" },
+                            paramFields: [
+                              { key: "amount", label: "Pending Amount (₹)" },
+                              { key: "period", label: "Period / Session" },
+                            ],
+                            sampleText: "Fee Reminder: Pending fee of Rs. {{2}} for {{1}} ({{3}}). Please pay on time. - {{4}}",
+                          });
+                        }}
+                        className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-500/10 text-emerald-700 border border-emerald-500/20 hover:bg-emerald-600 hover:text-white flex items-center gap-1.5 transition cursor-pointer"
+                      >
+                        <MessageSquare size={13} /> Pending Fee WhatsApp
+                      </button>
                       <p className="text-xs text-(--text-muted) font-medium">Session</p>
                       <select
                         className="input py-1 text-sm rounded-lg"
@@ -994,6 +1058,18 @@ export default function StudentProfilePage() {
           />
         )}
       </div>
+      <WhatsAppSendModal
+        open={Boolean(waConfig)}
+        onClose={() => setWaConfig(null)}
+        branch={branch}
+        triggerKey={waConfig?.triggerKey}
+        title={waConfig?.title || "Send WhatsApp"}
+        targetType="student"
+        studentIds={uid ? [uid] : []}
+        initialParams={waConfig?.initialParams || {}}
+        paramFields={waConfig?.paramFields || []}
+        sampleText={waConfig?.sampleText || ""}
+      />
     </RequirePermission>
   );
 }

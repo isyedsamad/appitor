@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import {
   Search,
   CheckSquare,
@@ -18,7 +19,8 @@ import {
   SlidersHorizontal,
   Bus,
   IndianRupee,
-  Percent
+  Percent,
+  MessageSquare
 } from "lucide-react";
 import {
   collection,
@@ -40,6 +42,7 @@ import { resolveStudentMonthlyRows, resolveStudentOneTimeRows } from "@/lib/scho
 import { generateReceiptPDF } from "@/lib/exports/fees/receiptPdf";
 import ReceiptScannerModal from "@/components/school/fees/ReceiptScannerModal";
 import StudentOverrideModal from "@/components/school/fees/StudentOverrideModal";
+import WhatsAppSendModal from "@/components/school/communication/WhatsAppSendModal";
 
 const PAY_MODES = [
   { id: "cash", label: "Cash" },
@@ -50,6 +53,8 @@ const PAY_MODES = [
 ];
 
 export default function FeeCollectionPage() {
+  const searchParams = useSearchParams();
+  const urlAppId = searchParams.get("appId");
   const { schoolUser, setLoading, sessionList, currentSession, classData } = useSchool();
   const { branch, branchInfo } = useBranch();
   const [searchMode, setSearchMode] = useState("appId");
@@ -85,9 +90,11 @@ export default function FeeCollectionPage() {
   const [showOverrideModal, setShowOverrideModal] = useState(false);
   const [idempotencyKey, setIdempotencyKey] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const [showReceiptWaModal, setShowReceiptWaModal] = useState(false);
+  const [autoSearchedAppId, setAutoSearchedAppId] = useState("");
 
-  const getClassName = id => classData?.find(c => c.id === id)?.name || id;
-  const getSectionName = (cid, sid) => classData?.find(c => c.id === cid)?.sections?.find(s => s.id === sid)?.name || sid;
+  const getClassName = id => (id ? (classData?.find(c => c.id === id)?.name || id) : "");
+  const getSectionName = (cid, sid) => (cid && sid ? (classData?.find(c => c.id === cid)?.sections?.find(s => s.id === sid)?.name || sid) : "");
 
   useEffect(() => {
     if (schoolUser && sessionList && currentSession) {
@@ -109,6 +116,14 @@ export default function FeeCollectionPage() {
       loadConfig().catch(() => { });
     }
   }, [branch, schoolUser]);
+
+  useEffect(() => {
+    if (urlAppId && branch && schoolUser && sessionId && autoSearchedAppId !== urlAppId) {
+      setAutoSearchedAppId(urlAppId);
+      setSearchQuery(urlAppId);
+      searchStudent(urlAppId);
+    }
+  }, [urlAppId, branch, schoolUser, sessionId]);
 
   const loadStudentData = async (s) => {
     setLoading(true);
@@ -993,7 +1008,7 @@ export default function FeeCollectionPage() {
                         <input
                           type="number"
                           min="0"
-                          className="input tracking-tight w-full h-10 pl-9 font-bold text-md border-(--primary)/60 bg-(--primary-soft)/10 text-(--text) focus:border-(--primary) focus:ring-2 focus:ring-(--primary)/20"
+                          className="input tracking-tight w-full h-10 pl-9 font-semibold text-md border-(--primary)/60 bg-(--primary-soft)/10 text-(--text) focus:border-(--primary) focus:ring-2 focus:ring-(--primary)/20"
                           placeholder="0"
                           value={payment.paidAmount}
                           onChange={e => setPayment(p => ({ ...p, paidAmount: e.target.value }))}
@@ -1166,8 +1181,8 @@ export default function FeeCollectionPage() {
           <div className="w-full max-w-md bg-(--bg-card) border border-(--border) rounded-2xl shadow-xl overflow-hidden">
             <div className="p-5 bg-emerald-500/10 border-b border-emerald-500/20 text-center space-y-1.5">
               <CheckCircle size={40} className="text-emerald-600 mx-auto" />
-              <h3 className="font-bold text-lg text-(--text)">Fee Collected Successfully!</h3>
-              <p className="text-xs text-(--text-muted)">{savedReceipt?.collectedAt}</p>
+              <h3 className="font-bold text-lg text-(--text) mb-0">Fee Collected Successfully!</h3>
+              <p className="text-xs text-(--text-muted) font-medium">{savedReceipt?.collectedAt}</p>
             </div>
             <div className="p-5 space-y-4 text-sm">
               <div className="flex items-center justify-between p-3.5 rounded-xl bg-(--bg) border border-(--border)">
@@ -1214,11 +1229,18 @@ export default function FeeCollectionPage() {
                 </div>
               )}
             </div>
-            <div className="flex gap-2 px-5 py-3.5 border-t border-(--border) bg-(--bg)">
-              <button onClick={handlePrintRequest} className="btn-primary flex-1 flex items-center justify-center gap-1.5">
-                <Printer size={16} /> Print Receipt
+            <div className="grid grid-cols-3 gap-2 px-5 py-3.5 border-t border-(--border) bg-(--bg)">
+              <button onClick={handlePrintRequest} className="btn-primary whitespace-nowrap text-xs font-semibold py-2.5 px-3 flex items-center justify-center gap-1.5">
+                <Printer size={15} /> Print
               </button>
-              <button onClick={handleCloseSuccess} className="btn-outline flex-1">Done</button>
+              <button
+                type="button"
+                onClick={() => setShowReceiptWaModal(true)}
+                className="btn-primary bg-emerald-600 hover:bg-emerald-700 border-emerald-600 whitespace-nowrap text-xs font-semibold py-2.5 px-3 flex items-center justify-center gap-1.5"
+              >
+                <MessageSquare size={15} /> WhatsApp
+              </button>
+              <button onClick={handleCloseSuccess} className="btn-outline whitespace-nowrap text-xs font-semibold py-2.5 px-3">Done</button>
             </div>
           </div>
         </div>
@@ -1271,6 +1293,24 @@ export default function FeeCollectionPage() {
         routes={routes}
         profile={studentProfile}
         onSaved={(prof) => setStudentProfile(prof)}
+      />
+
+      <WhatsAppSendModal
+        open={showReceiptWaModal}
+        onClose={() => setShowReceiptWaModal(false)}
+        branch={branch}
+        triggerKey="fee_paid"
+        title="Send Fee Receipt on WhatsApp"
+        targetType="student"
+        studentIds={savedReceipt?.studentId ? [savedReceipt.studentId] : []}
+        initialParams={{
+          studentName: savedReceipt?.studentName || "",
+          amount: String(savedReceipt?.paidAmount || 0),
+          receiptNo: savedReceipt?.receiptNo || "",
+          date: new Date().toLocaleDateString("en-GB").replace(/\//g, "-"),
+          schoolName: schoolUser?.schoolName || "School",
+        }}
+        sampleText={`*Payment Confirmed.*\nWe have received *Rs. ${savedReceipt?.paidAmount || 0}* towards fees for *${savedReceipt?.studentName || "-"}* (Class ${`${getClassName(savedReceipt?.className)} ${getSectionName(savedReceipt?.className, savedReceipt?.section)}`.trim() || "-"}) at *${schoolUser?.schoolName || "-"}* on ${new Date().toLocaleDateString("en-GB").replace(/\//g, "-")}.\nReceipt No: *${savedReceipt?.receiptNo || "-"}*.\nThank you.`}
       />
     </RequirePermission>
   );

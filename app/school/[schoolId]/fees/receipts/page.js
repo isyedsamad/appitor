@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Search, History, Calendar, User, ArrowDown, Download, Printer, FileText, ChevronRight, X, Hash, FileWarning, MessageCircleWarning, Receipt } from "lucide-react";
+import { Search, History, Calendar, User, ArrowDown, Download, Printer, FileText, ChevronRight, X, Hash, FileWarning, MessageCircleWarning, Receipt, MessageSquare, CircleAlert } from "lucide-react";
 import { collection, query, where, orderBy, limit, startAfter, getDocs, doc, getDoc, Timestamp } from "firebase/firestore";
 import { db } from "@/lib/firebase";
 import { useSchool } from "@/context/SchoolContext";
@@ -10,6 +10,7 @@ import RequirePermission from "@/components/school/RequirePermission";
 import { toast } from "react-toastify";
 import { generateReceiptPDF } from "@/lib/exports/fees/receiptPdf";
 import { formatDateSlash } from "@/lib/dateUtils";
+import WhatsAppSendModal from "@/components/school/communication/WhatsAppSendModal";
 
 const PAGE_SIZE = 10;
 const toDayRange = (date) => {
@@ -33,6 +34,12 @@ export default function FeeReceiptsPage() {
     const [showDownloadModal, setShowDownloadModal] = useState(false);
     const [selectedReceipt, setSelectedReceipt] = useState(null);
     const [pdfOptions, setPdfOptions] = useState({ size: '1/2', copies: 2 });
+    const [selectedReceiptIds, setSelectedReceiptIds] = useState([]);
+    const [waReceipts, setWaReceipts] = useState([]);
+
+    const getClassName = id => (id ? (classData?.find(c => c.id === id)?.name || id) : "");
+    const getSectionName = (cid, sid) => (cid && sid ? (classData?.find(c => c.id === cid)?.sections?.find(s => s.id === sid)?.name || sid) : "");
+    const receiptPrefix = currentSession ? `RCPT/${branchInfo?.branchCode || branchInfo?.appitorCode || "BRN"}/${currentSession}/` : "";
 
     useEffect(() => {
         if (!queryText && searchType === 'date') {
@@ -47,6 +54,7 @@ export default function FeeReceiptsPage() {
             return;
         }
         setLoading(true);
+        if (!loadMore) setSelectedReceiptIds([]);
         try {
             const baseRef = collection(db, "schools", schoolUser.schoolId, "branches", branch, "fees", "payments", "items");
             let q;
@@ -62,9 +70,20 @@ export default function FeeReceiptsPage() {
                     limit(PAGE_SIZE)
                 );
             } else if (searchType === "receipt") {
+                let formattedReceipt = queryText.trim().toUpperCase();
+                if (receiptPrefix && !formattedReceipt.startsWith("RCPT/")) {
+                    formattedReceipt = `${receiptPrefix}${formattedReceipt}`;
+                }
+                const parts = formattedReceipt.split("/");
+                const lastPart = parts[parts.length - 1] || "";
+                if (/^\d+$/.test(lastPart) && lastPart.length < 6) {
+                    parts[parts.length - 1] = lastPart.padStart(6, "0");
+                    formattedReceipt = parts.join("/");
+                }
+                if (formattedReceipt !== queryText) setQueryText(formattedReceipt);
                 q = query(
                     baseRef,
-                    where("receiptNo", "==", queryText.trim().toUpperCase()),
+                    where("receiptNo", "==", formattedReceipt),
                     orderBy("createdAt", "desc"),
                     ...(loadMore && lastDoc ? [startAfter(lastDoc)] : []),
                     limit(PAGE_SIZE)
@@ -109,6 +128,7 @@ export default function FeeReceiptsPage() {
         }
 
         setLoading(true);
+        if (!loadMore) setSelectedReceiptIds([]);
         try {
             const studentRef = doc(db, "schools", schoolUser.schoolId, "branches", branch, "students", studentDocId);
             const studentSnap = await getDoc(studentRef);
@@ -171,9 +191,10 @@ export default function FeeReceiptsPage() {
                                 key={t}
                                 onClick={() => {
                                     setSearchType(t);
-                                    setQueryText(t === 'date' ? new Date().toISOString().split('T')[0] : "");
+                                    setQueryText(t === 'date' ? new Date().toISOString().split('T')[0] : t === 'receipt' ? receiptPrefix : "");
                                     setRows([]);
                                     setLastDoc(null);
+                                    setSelectedReceiptIds([]);
                                 }}
                                 className={`px-4 py-2 text-sm font-medium border rounded-none
                                     ${searchType === t ? "bg-(--primary) text-white border-(--primary)" : "bg-(--bg-card) border-(--border)"}
@@ -185,7 +206,7 @@ export default function FeeReceiptsPage() {
                     </div>
 
                     <div className="flex flex-1 flex-col sm:flex-row gap-3 items-start sm:items-end">
-                        <div className="flex flex-1 w-full max-w-xs gap-2 items-end">
+                        <div className="flex flex-1 w-full max-w-lg gap-2 items-end">
                             {searchType === "date" ? (
                                 <div className="flex flex-col flex-1">
                                     <p className="text-sm text-(--text-muted) font-medium">Select Date</p>
@@ -201,7 +222,7 @@ export default function FeeReceiptsPage() {
                                     <p className="text-sm text-(--text-muted) font-medium">Receipt Number</p>
                                     <input
                                         className="input"
-                                        placeholder="e.g. RCPT/2023-24/001"
+                                        placeholder={receiptPrefix ? `${receiptPrefix}000001` : "e.g. RCPT/BRN/2026-27/000001"}
                                         value={queryText}
                                         onChange={e => setQueryText(e.target.value.toUpperCase())}
                                         onKeyDown={e => e.key === "Enter" && searchReceipts()}
@@ -230,11 +251,46 @@ export default function FeeReceiptsPage() {
                         <div className="md:flex-1"></div>
                     </div>
                 </div>
+                {selectedReceiptIds.length > 0 && (
+                    <div className="flex flex-wrap items-center justify-between gap-4 p-4 rounded-xl bg-gradient-to-r from-emerald-500/10 via-emerald-500/5 to-(--bg-card) border border-emerald-500/25 shadow-xs">
+                        <div className="flex items-center gap-3">
+                            <div className="w-10 h-10 rounded-xl bg-emerald-600 text-white flex items-center justify-center shrink-0 shadow-sm shadow-emerald-600/20">
+                                <MessageSquare size={18} />
+                            </div>
+                            <div>
+                                <div className="flex items-center gap-2">
+                                    <p className="text-sm font-semibold text-(--text)">WhatsApp Fee Receipts</p>
+                                    <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-500/15 text-emerald-700">
+                                        {selectedReceiptIds.length} Selected
+                                    </span>
+                                </div>
+                                <p className="text-xs font-medium text-(--text-muted)">
+                                    Send fee payment receipts on WhatsApp for {selectedReceiptIds.length} selected payment{selectedReceiptIds.length > 1 ? "s" : ""} in one click
+                                </p>
+                            </div>
+                        </div>
+                        <button
+                            type="button"
+                            onClick={() => setWaReceipts(rows.filter(r => selectedReceiptIds.includes(r.id) && r.studentId))}
+                            className="px-5 py-3 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold flex items-center gap-2 shadow-sm shadow-emerald-600/20 transition cursor-pointer"
+                        >
+                            <MessageSquare size={14} /> Send WhatsApp Receipt ({selectedReceiptIds.length})
+                        </button>
+                    </div>
+                )}
                 <div className="bg-(--bg-card) border border-(--border) rounded-xl overflow-hidden shadow-sm">
                     <div className="overflow-x-auto">
                         <table className="w-full text-sm">
                             <thead className="bg-(--bg-soft)">
                                 <tr>
+                                    <th className="px-4 py-3 w-10 text-left">
+                                        <input
+                                            type="checkbox"
+                                            className="w-4 h-4 accent-(--primary) cursor-pointer"
+                                            checked={rows.length > 0 && selectedReceiptIds.length === rows.length}
+                                            onChange={e => setSelectedReceiptIds(e.target.checked ? rows.map(r => r.id) : [])}
+                                        />
+                                    </th>
                                     <th className="px-4 py-3 text-left">Receipt No</th>
                                     <th className="px-4 py-3 text-left">Student Info</th>
                                     <th className="px-4 py-3 text-left">Date</th>
@@ -245,26 +301,31 @@ export default function FeeReceiptsPage() {
                             <tbody>
                                 {rows.length === 0 ? (
                                     <tr>
-                                        <td colSpan={5} className="px-4 py-10 text-center text-(--text-muted)">
-                                            <FileWarning size={30} className="mx-auto mb-2" />
+                                        <td colSpan={6} className="px-4 py-10 text-center text-(--text-muted)">
+                                            <CircleAlert size={50} className="mx-auto mb-4 text-(--primary)/50" />
                                             No receipts found. Search by Date, App ID or Receipt No.
                                         </td>
                                     </tr>
                                 ) : (
                                     rows.map(r => (
                                         <tr key={r.id} className="border-t border-(--border) hover:bg-(--bg-soft)/50 transition-colors">
+                                            <td className="px-4 py-2">
+                                                <input
+                                                    type="checkbox"
+                                                    className="w-4 h-4 accent-(--primary) cursor-pointer"
+                                                    checked={selectedReceiptIds.includes(r.id)}
+                                                    onChange={() => setSelectedReceiptIds(prev => prev.includes(r.id) ? prev.filter(x => x !== r.id) : [...prev, r.id])}
+                                                />
+                                            </td>
                                             <td className="px-4 py-2 font-semibold">
                                                 {r.receiptNo}
                                             </td>
                                             <td className="px-4 py-2">
                                                 <div className="flex flex-col">
                                                     <span className="font-semibold text-(--text)">{r.appId}</span>
-                                                    {/* <span className="text-[11px] text-(--text-muted) font-medium">
-                                                        {r.className} - {r.section}
-                                                    </span> */}
                                                 </div>
                                             </td>
-                                            <td className="px-4 py-2 text-(--text-muted)">
+                                            <td className="px-4 py-2 text-(--text-muted) font-medium">
                                                 {formatDateSlash(r.createdAt?.toDate())}
                                             </td>
                                             <td className="px-4 py-2 text-right font-bold text-(--primary)">
@@ -276,12 +337,21 @@ export default function FeeReceiptsPage() {
                                                 )}
                                             </td>
                                             <td className="px-4 py-2 text-right">
-                                                <button
-                                                    onClick={() => handleDownloadRequest(r)}
-                                                    className="btn-outline font-medium py-1.5 px-3 text-xs flex gap-2 ml-auto bg-(--status-p-bg) text-(--status-p-text) border-(--status-p-border)"
-                                                >
-                                                    <Printer size={14} /> Print
-                                                </button>
+                                                <div className="flex items-center justify-end gap-2">
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => r.studentId && setWaReceipts([r])}
+                                                        className="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold flex items-center gap-1 cursor-pointer transition"
+                                                    >
+                                                        <MessageSquare size={13} /> WA
+                                                    </button>
+                                                    <button
+                                                        onClick={() => handleDownloadRequest(r)}
+                                                        className="btn-outline font-medium py-1.5 px-3 text-xs flex gap-2 bg-(--status-p-bg) text-(--status-p-text) border-(--status-p-border)"
+                                                    >
+                                                        <Printer size={14} /> Print
+                                                    </button>
+                                                </div>
                                             </td>
                                         </tr>
                                     ))
@@ -381,6 +451,28 @@ export default function FeeReceiptsPage() {
                     </div>
                 </div>
             )}
+            <WhatsAppSendModal
+                open={waReceipts.length > 0}
+                onClose={() => setWaReceipts([])}
+                branch={branch}
+                triggerKey="fee_paid"
+                title="Send Fee Receipt on WhatsApp"
+                targetType="student"
+                studentIds={waReceipts.map(r => r.studentId).filter(Boolean)}
+                items={waReceipts.filter(r => r.studentId).map(r => ({
+                    id: r.id,
+                    studentId: r.studentId,
+                    params: {
+                        amount: String(r.paidAmount || r.amount || 0),
+                        receiptNo: r.receiptNo || "",
+                        date: r.createdAt?.toDate ? formatDateSlash(r.createdAt.toDate()).replace(/\//g, "-") : new Date().toLocaleDateString("en-GB").replace(/\//g, "-"),
+                    },
+                }))}
+                initialParams={{
+                    schoolName: schoolUser?.schoolName || "School",
+                }}
+                sampleText={waReceipts[0] ? `*Payment Confirmed.*\nWe have received *Rs. ${waReceipts[0].paidAmount || waReceipts[0].amount || 0}* towards fees for *${waReceipts[0].studentName || "-"}* (Class ${`${getClassName(waReceipts[0].className)} ${getSectionName(waReceipts[0].className, waReceipts[0].section)}`.trim() || "-"}) at *${schoolUser?.schoolName || "-"}* on ${waReceipts[0].createdAt?.toDate ? formatDateSlash(waReceipts[0].createdAt.toDate()).replace(/\//g, "-") : new Date().toLocaleDateString("en-GB").replace(/\//g, "-")}.\nReceipt No: *${waReceipts[0].receiptNo || "-"}*.\nThank you.` : ""}
+            />
         </RequirePermission>
     );
 }

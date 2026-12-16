@@ -11,6 +11,7 @@ import { doc, getDoc } from "firebase/firestore";
 import { db } from "@/lib/firebase";
 import { toast } from "react-toastify";
 import { useTheme } from "next-themes";
+import WhatsAppSendModal from "@/components/school/communication/WhatsAppSendModal";
 
 export default function ClassNoticePage() {
   const { theme } = useTheme();
@@ -20,6 +21,9 @@ export default function ClassNoticePage() {
   const canManage = hasPermission(schoolUser, "communication.class.manage", false, currentPlan);
   const canDelete = hasPermission(schoolUser, "communication.class.manage", false, currentPlan);
   const [sendPush, setSendPush] = useState(true);
+  const [sendWhatsApp, setSendWhatsApp] = useState(false);
+  const [waNotice, setWaNotice] = useState(null);
+  const [searched, setSearched] = useState(false);
   const [filters, setFilters] = useState({
     sessionId: schoolUser?.currentSession || "",
     classId: "",
@@ -99,6 +103,7 @@ export default function ClassNoticePage() {
       );
       const snap = await getDoc(ref);
       setNoticeDoc(snap.exists() ? snap.data() : null);
+      setSearched(true);
     } finally {
       setLoading(false);
     }
@@ -118,6 +123,12 @@ export default function ClassNoticePage() {
         sendPush,
       });
       toast.success("Class notice published");
+      const waPayload = sendWhatsApp ? {
+        title: form.title,
+        description: form.description,
+        classId: form.classId,
+        sectionId: form.sectionId,
+      } : null;
       setOpenAdd(false);
       setForm({
         sessionId: schoolUser.currentSession,
@@ -128,7 +139,9 @@ export default function ClassNoticePage() {
         roles: ["student", "teacher"],
         priority: "normal",
       });
+      setSendWhatsApp(false);
       searchNotices();
+      if (waPayload) setWaNotice(waPayload);
     } catch (err) {
       toast.error(err?.response?.data?.message || "Failed");
     } finally {
@@ -255,9 +268,27 @@ export default function ClassNoticePage() {
           </button>
         </div>
 
-        {!noticeDoc && (
-          <div className="text-center text-sm text-(--text-muted) py-12">
-            Select class & section to view notices
+        {!searched && (
+          <div className="flex flex-col items-center justify-center py-16 px-4 bg-(--bg-card) border border-dashed border-(--border) rounded-2xl text-center">
+            <div className="w-14 h-14 rounded-2xl bg-(--bg) border border-(--border) flex items-center justify-center text-(--text-muted) mb-4">
+              <Search size={24} />
+            </div>
+            <h3 className="text-base font-semibold text-(--text)">Search Class Notices</h3>
+            <p className="text-xs font-medium text-(--text-muted) mt-1 max-w-xs">
+              Select session, class, and section above and click <span className="text-(--primary) font-semibold">Search</span> to view class notices.
+            </p>
+          </div>
+        )}
+
+        {searched && notices.length === 0 && (
+          <div className="flex flex-col items-center justify-center py-16 px-4 bg-(--bg-card) border border-dashed border-(--border) rounded-2xl text-center">
+            <div className="w-14 h-14 rounded-2xl bg-(--bg) border border-(--border) flex items-center justify-center text-(--text-muted) mb-4">
+              <Megaphone size={24} />
+            </div>
+            <h3 className="text-base font-semibold text-(--text)">No Class Notices Found</h3>
+            <p className="text-xs font-medium text-(--text-muted) mt-1 max-w-xs">
+              No notices have been posted for this class and section yet.
+            </p>
           </div>
         )}
 
@@ -294,14 +325,28 @@ export default function ClassNoticePage() {
                   <p className="text-xs text-(--text-muted)">
                     {n.createdByName} • {formatDate(n.createdAt)}
                   </p>
-                  {canDelete && (
+                  <div className="flex items-center gap-2">
                     <button
-                      onClick={() => deleteNotice(n.noticeId)}
-                      className="text-(--danger)"
+                      type="button"
+                      onClick={() => setWaNotice({
+                        title: n.title,
+                        description: n.description,
+                        classId: filters.classId,
+                        sectionId: filters.sectionId,
+                      })}
+                      className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold flex items-center gap-1 cursor-pointer transition"
                     >
-                      <Trash2 size={14} />
+                      <MessageSquare size={12} /> WA
                     </button>
-                  )}
+                    {canDelete && (
+                      <button
+                        onClick={() => deleteNotice(n.noticeId)}
+                        className="text-(--danger)"
+                      >
+                        <Trash2 size={14} />
+                      </button>
+                    )}
+                  </div>
                 </div>
               </div>
             ))}
@@ -439,6 +484,32 @@ export default function ClassNoticePage() {
                       </p>
                     </div>
                   </label>
+                  <div
+                    onClick={() => setSendWhatsApp(v => !v)}
+                    className={`flex items-center justify-between gap-3 border-2 rounded-lg px-4 py-3 cursor-pointer transition mt-2
+                      ${sendWhatsApp
+                        ? "border-emerald-500 bg-emerald-500/10"
+                        : "border-(--border)"
+                      }
+                    `}
+                  >
+                    <div className="flex flex-col">
+                      <p className="text-sm font-semibold text-emerald-700 flex items-center gap-1.5">
+                        <MessageSquare size={14} /> Send on WhatsApp
+                      </p>
+                      <p className="text-xs font-medium text-(--text-muted)">
+                        Open WhatsApp broadcast popup after clicking Publish Notice
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={sendWhatsApp}
+                      className={`relative w-9 h-5 p-0 border-0 rounded-full transition-colors shrink-0 ${sendWhatsApp ? "bg-emerald-600" : "bg-gray-300 dark:bg-gray-700"}`}
+                    >
+                      <span className={`absolute top-0.5 w-4 h-4 rounded-full bg-white shadow transition-all ${sendWhatsApp ? "left-[18px]" : "left-0.5"}`} />
+                    </button>
+                  </div>
                 </div>
               </div>
               <div className="px-5 py-4 border-t border-(--border) bg-(--bg) flex justify-end gap-3">
@@ -459,6 +530,26 @@ export default function ClassNoticePage() {
           </div>
         )}
       </div>
+      <WhatsAppSendModal
+        open={Boolean(waNotice)}
+        onClose={() => setWaNotice(null)}
+        branch={branch}
+        triggerKey="general_notice"
+        title="Broadcast Class Notice on WhatsApp"
+        targetType="class"
+        classId={waNotice?.classId || ""}
+        sectionId={waNotice?.sectionId || ""}
+        initialParams={{
+          schoolName: schoolUser?.schoolName || "-",
+          title: waNotice?.title || "-",
+          message: String(waNotice?.description || "-").replace(/\s+/g, " ").trim(),
+        }}
+        paramFields={[
+          { key: "title", label: "Notice Title", index: 4 },
+          { key: "message", label: "Notice Message", index: 5 },
+        ]}
+        sampleText={`*Notice from ${schoolUser?.schoolName || "-"}*\nDear Parent, regarding *Student* (Class ${`${classData?.find(c => c.id === waNotice?.classId)?.name || ""} ${classData?.find(c => c.id === waNotice?.classId)?.sections?.find(s => s.id === waNotice?.sectionId)?.name || ""}`.trim() || "-"}), please note the update on *{{4}}*: {{5}}.\nPlease contact the school for any queries.`}
+      />
     </RequirePermission>
   );
 }

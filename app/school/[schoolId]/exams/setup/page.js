@@ -6,6 +6,7 @@ import {
   Search,
   Save,
   CalendarRange,
+  MessageSquare,
 } from "lucide-react";
 import RequirePermission from "@/components/school/RequirePermission";
 import { useSchool } from "@/context/SchoolContext";
@@ -16,6 +17,7 @@ import secureAxios from "@/lib/secureAxios";
 import { toast } from "react-toastify";
 import { formatDate } from "@/lib/dateUtils";
 import { hasPermission } from "@/lib/school/permissionUtils";
+import WhatsAppSendModal from "@/components/school/communication/WhatsAppSendModal";
 
 export default function ExamSetupPage() {
   const { schoolUser, sessionList, classData, subjectData, setLoading, currentSession } = useSchool();
@@ -42,12 +44,23 @@ export default function ExamSetupPage() {
   const [selectedTerm, setSelectedTerm] = useState("");
   const [searched, setSearched] = useState(false);
   const [bulkRows, setBulkRows] = useState([]);
+  const [showWaModal, setShowWaModal] = useState(false);
   const [form, setForm] = useState({
     classId: "",
     sectionId: ""
   });
 
   const term = terms.find(t => t.id === selectedTerm);
+  const waClassObj = classData?.find(c => c.id === form.classId);
+  const waSecObj = waClassObj?.sections?.find(s => s.id === form.sectionId);
+  const waClassSection = `${waClassObj?.name || form.classId || ""} ${waSecObj?.name || form.sectionId || ""}`.trim() || "-";
+  const waSubjectsText = bulkRows
+    .filter(r => r.examDate)
+    .map(r => {
+      const subName = subjectData?.find(s => s.id === r.subjectId)?.name || r.subjectId;
+      return `${subName} (${formatDate(new Date(r.examDate))})`;
+    })
+    .join(", ") || "-";
 
   function mergeSetupWithMapping(mapping, setups) {
     const setupMap = {};
@@ -165,6 +178,10 @@ export default function ExamSetupPage() {
       return;
     }
     const term = terms.find(t => t.id === selectedTerm);
+    const waClassObj = classData?.find(c => c.id === form.classId);
+    const waSecObj = waClassObj?.sections?.find(s => s.id === form.sectionId);
+    const waClassSection = `${waClassObj?.name || form.classId || ""} ${waSecObj?.name || form.sectionId || ""}`.trim() || "-";
+    const waStartDate = term?.startDate ? formatDate(new Date(term.startDate)) : "-";
     if (!term) {
       toast.error("Invalid exam term");
       return;
@@ -228,7 +245,7 @@ export default function ExamSetupPage() {
             </div>
           </div>
         </div>
-        <div className="grid md:grid-cols-6 gap-3 md:items-end">
+        <div className="grid md:grid-cols-6 gap-2 md:items-end">
           <Select
             label="Session"
             value={selectedSession}
@@ -287,16 +304,25 @@ export default function ExamSetupPage() {
                     Exam Term: {formatDate(new Date(t.startDate))} &rarr; {formatDate(new Date(t.endDate))}
                   </p>
                 </div>
-                <span
-                  className={`text-xs px-2.5 py-1 rounded-full font-medium w-fit
-                    ${t.resultDeclared === true
-                      ? "bg-(--status-p-bg) text-(--status-p-text) border border-(--status-p-border)"
-                      : "bg-(--status-l-bg) text-(--status-l-text) border border-(--status-l-border)"
-                    }
-                  `}
-                >
-                  {t.resultDeclared === true ? "Result Declared" : "Result Not Declared"}
-                </span>
+                <div className="flex flex-wrap items-center gap-2">
+                  <span
+                    className={`text-xs px-2.5 py-1 rounded-full font-medium w-fit
+                      ${t.resultDeclared === true
+                        ? "bg-(--status-p-bg) text-(--status-p-text) border border-(--status-p-border)"
+                        : "bg-(--status-l-bg) text-(--status-l-text) border border-(--status-l-border)"
+                      }
+                    `}
+                  >
+                    {t.resultDeclared === true ? "Result Declared" : "Result Not Declared"}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setShowWaModal(true)}
+                    className="px-5 py-3 rounded-lg text-xs font-semibold bg-emerald-600 text-white border border-emerald-600 hover:bg-emerald-700 flex items-center gap-1.5 transition cursor-pointer"
+                  >
+                    <MessageSquare size={14} /> Notify Schedule (WhatsApp)
+                  </button>
+                </div>
               </div>
             )}
 
@@ -481,6 +507,22 @@ export default function ExamSetupPage() {
           </div>
         )}
       </div>
+      <WhatsAppSendModal
+        open={showWaModal}
+        onClose={() => setShowWaModal(false)}
+        branch={branch}
+        triggerKey="exam_timetable"
+        title="Notify Exam Timetable on WhatsApp"
+        targetType="class"
+        classId={form.classId}
+        sectionId={form.sectionId}
+        initialParams={{
+          examName: term?.name || "-",
+          subjects: waSubjectsText,
+          schoolName: schoolUser?.schoolName || "-",
+        }}
+        sampleText={`*Exam Schedule from ${schoolUser?.schoolName || "-"}*\nThe *${term?.name || "-"}* timetable for *Student* (Class ${waClassSection}) is out: *${waSubjectsText}*.\nPlease ensure your ward prepares accordingly.`}
+      />
     </RequirePermission>
   );
 }

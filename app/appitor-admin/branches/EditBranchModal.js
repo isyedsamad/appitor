@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import secureAxios from "@/lib/secureAxios";
-import { X, Save, Layers, GitBranch, MapPin, ShieldCheck } from "lucide-react";
+import { X, Save, Layers, GitBranch, MapPin, ShieldCheck, MessageSquare } from "lucide-react";
 import { toast } from "react-toastify";
 
 export default function EditBranchModal({ open, onClose, branch, onUpdate }) {
@@ -13,6 +13,7 @@ export default function EditBranchModal({ open, onClose, branch, onUpdate }) {
         city: "",
         state: "",
         plan: "core",
+        whatsappPhoneNumberId: "",
     });
     const [saving, setSaving] = useState(false);
 
@@ -25,6 +26,7 @@ export default function EditBranchModal({ open, onClose, branch, onUpdate }) {
                 city: branch.city || "",
                 state: branch.state || "",
                 plan: branch.plan || "core",
+                whatsappPhoneNumberId: branch.whatsappPhoneNumberId || "",
             });
         }
     }, [branch]);
@@ -41,7 +43,10 @@ export default function EditBranchModal({ open, onClose, branch, onUpdate }) {
             await secureAxios.post("/api/admin/branches/update", {
                 branchId: branch.id,
                 schoolId: branch.schoolId,
-                updates: form,
+                updates: {
+                    ...form,
+                    whatsappPhoneNumberId: form.whatsappPhoneNumberId?.trim() || "",
+                },
             });
             toast.success("Branch Node Synchronized!", { theme: "colored" });
             onUpdate();
@@ -123,6 +128,16 @@ export default function EditBranchModal({ open, onClose, branch, onUpdate }) {
                                 onChange={(e) => setForm({ ...form, state: e.target.value })}
                             />
                         </div>
+                    </section>
+
+                    <section className="space-y-4">
+                        <SectionTitle icon={<MessageSquare size={12} />} title="WhatsApp Sender (Optional)" />
+                        <Input
+                            label="WhatsApp Phone Number ID"
+                            placeholder="Leave blank to use default Appitor number"
+                            value={form.whatsappPhoneNumberId}
+                            onChange={(e) => setForm({ ...form, whatsappPhoneNumberId: e.target.value })}
+                        />
                     </section>
 
                     <section className="space-y-4">

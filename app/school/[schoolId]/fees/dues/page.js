@@ -10,6 +10,7 @@ import {
   ArrowRight,
   Bell,
   Zap,
+  MessageSquare,
 } from "lucide-react";
 import {
   collection,
@@ -28,6 +29,8 @@ import { toast } from "react-toastify";
 import Link from "next/link";
 import secureAxios from "@/lib/secureAxios";
 import { resolveStudentMonthlyRows } from "@/lib/school/fees/feeResolver";
+import { formatDate, formatInputDate, toInputDate } from "@/lib/dateUtils";
+import WhatsAppSendModal from "@/components/school/communication/WhatsAppSendModal";
 
 export default function FeeDuesPage() {
   const { schoolUser, setLoading, classData, currentSession, sessionList } = useSchool();
@@ -35,12 +38,15 @@ export default function FeeDuesPage() {
   const [dues, setDues] = useState([]);
   const [heads, setHeads] = useState([]);
   const [selectedStudents, setSelectedStudents] = useState([]);
+  const [waTargetIds, setWaTargetIds] = useState(null);
+  const [waIncludeAmount, setWaIncludeAmount] = useState(false);
+  const [waDueDate, setWaDueDate] = useState("");
 
   const [filters, setFilters] = useState({
     session: currentSession || "",
     class: "",
     section: "",
-    period: "",
+    period: new Date().toLocaleDateString("en-CA").slice(0, 7),
     status: "all",
   });
 
@@ -48,7 +54,7 @@ export default function FeeDuesPage() {
     if (!schoolUser || !branch) return;
     getDocs(collection(db, "schools", schoolUser.schoolId, "branches", branch, "fees", "config_heads", "items"))
       .then(snap => setHeads(snap.docs.map(d => ({ id: d.id, ...d.data() }))))
-      .catch(() => {});
+      .catch(() => { });
   }, [schoolUser, branch]);
 
   useEffect(() => {
@@ -246,6 +252,28 @@ export default function FeeDuesPage() {
     return null;
   };
 
+  const periodLabel = useMemo(() => {
+    if (!filters.period || !filters.period.includes("-")) return filters.period || "";
+    const [y, m] = filters.period.split("-");
+    const dt = new Date(Number(y), Number(m) - 1, 1);
+    return isNaN(dt.getTime()) ? filters.period : dt.toLocaleDateString("en-IN", { month: "long", year: "numeric" });
+  }, [filters.period]);
+
+  const defaultDueDate = useMemo(() => {
+    if (!filters.period || !filters.period.includes("-")) return "";
+    const [y, m] = filters.period.split("-");
+    return `10-${m}-${y}`;
+  }, [filters.period]);
+
+  useEffect(() => {
+    setWaDueDate(defaultDueDate);
+  }, [defaultDueDate]);
+
+  const waFirstDue = dues.find(d => (waTargetIds || []).includes(d.studentId));
+  const waClassObj = classData?.find(c => c.id === filters.class);
+  const waSecObj = waClassObj?.sections?.find(s => s.id === filters.section);
+  const waClassSection = `${waClassObj?.name || filters.class || ""} ${waSecObj?.name || filters.section || ""}`.trim() || "-";
+
   return (
     <RequirePermission permission="fee.operations.view">
       <div className="space-y-4">
@@ -260,7 +288,7 @@ export default function FeeDuesPage() {
             </p>
           </div>
         </div>
-        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-6 gap-2 items-end">
+        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-5 gap-2 items-end">
           <div className="space-y-1">
             <label className="text-xs font-semibold text-(--text-muted) uppercase tracking-wider">Session</label>
             <select
@@ -336,19 +364,6 @@ export default function FeeDuesPage() {
               Load Dues
             </button>
           </div>
-          <div className="space-y-1">
-            <label className="text-xs font-semibold text-(--text-muted) uppercase tracking-wider">Status</label>
-            <select
-              className="input w-full"
-              value={filters.status}
-              onChange={e => setFilters({ ...filters, status: e.target.value })}
-            >
-              <option value="all">All Statuses</option>
-              <option value="pending">Pending</option>
-              <option value="due">Due / Partial</option>
-              <option value="paid">Paid</option>
-            </select>
-          </div>
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           <SummaryCard label="Paid Amount" value={summary.paid} color="accent" />
@@ -365,17 +380,43 @@ export default function FeeDuesPage() {
               </span>
               <span>Students Selected for Notification</span>
             </div>
-            <button
-              onClick={() => notifyStudents(selectedStudents)}
-              className="btn-outline text-sm flex items-center gap-2 bg-(--status-o-bg) text-(--status-o-text) border-(--status-o-border) w-full sm:w-auto font-semibold transition-all hover:scale-105 active:scale-95"
-            >
-              <Bell size={15} className="fill-current opacity-80" /> Send Bulk Notification
-            </button>
+            <div className="flex flex-wrap gap-2 w-full sm:w-auto">
+              <button
+                onClick={() => notifyStudents(selectedStudents)}
+                className="btn-outline text-sm flex items-center gap-2 bg-(--status-o-bg) text-(--status-o-text) border-(--status-o-border) flex-1 sm:flex-none font-semibold transition-all hover:scale-105 active:scale-95"
+              >
+                <Bell size={15} className="fill-current opacity-80" /> App Push
+              </button>
+              <button
+                onClick={() => setWaTargetIds(selectedStudents)}
+                className="btn-outline text-sm flex items-center gap-2 bg-emerald-600 hover:bg-emerald-700 text-white border-emerald-600 flex-1 sm:flex-none font-semibold transition-all hover:scale-105 active:scale-95"
+              >
+                <MessageSquare size={15} /> WhatsApp
+              </button>
+            </div>
           </div>
         )}
 
         {dues.length > 0 && (
           <div className="bg-(--bg-card) border border-(--border) rounded-xl overflow-hidden shadow-sm">
+            <div className="px-4 py-3 bg-(--bg-soft)/60 border-b border-(--border) flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
+              <p className="text-xs font-semibold text-(--text-muted)">
+                Showing {filteredDues.length} of {dues.length} students
+              </p>
+              <div className="flex items-center gap-2 w-full sm:w-auto">
+                <label className="text-xs font-semibold text-(--text-muted) uppercase tracking-wider shrink-0">Status:</label>
+                <select
+                  className="input h-9 text-sm font-medium w-full sm:w-44"
+                  value={filters.status}
+                  onChange={e => setFilters({ ...filters, status: e.target.value })}
+                >
+                  <option value="all">All Statuses</option>
+                  {/* <option value="pending">Pending</option> */}
+                  <option value="due">Due / Partial</option>
+                  <option value="paid">Paid</option>
+                </select>
+              </div>
+            </div>
             <div className="overflow-x-auto">
               <table className="w-full text-sm text-left whitespace-nowrap">
                 <thead>
@@ -411,7 +452,7 @@ export default function FeeDuesPage() {
                           onChange={() => handleSelect(d.studentId)}
                         />
                       </td>
-                      <td className="px-5 py-3 uppercase font-medium">{d.appId}</td>
+                      <td className="px-5 py-3 uppercase font-semibold font-mono">{d.appId}</td>
                       <td className="px-5 py-3">
                         <div className="font-semibold capitalize">{d.studentName}</div>
                         <div className="text-xs font-semibold text-(--text-muted)">Roll No: {d.rollNo || 'N/A'}</div>
@@ -429,12 +470,19 @@ export default function FeeDuesPage() {
                             <button
                               onClick={() => notifyStudents([d.studentId])}
                               className="btn-outline p-2.5 bg-(--status-m-bg) text-(--status-m-text) border-(--status-m-border) transition-colors tooltip flex items-center gap-1"
-                              data-tip="Send Notification"
+                              data-tip="Send App Notification"
                             >
                               <Bell size={16} />
                             </button>
-                            <Link href={`/school/${schoolUser.schoolId}/fees/collect?studentId=${d.studentId}`} className="btn-outline p-2 bg-(--status-p-bg) text-(--status-p-text) border-(--status-p-border) transition-colors tooltip flex items-center gap-1">
-                              Collect <ArrowRight size={14} />
+                            <button
+                              onClick={() => setWaTargetIds([d.studentId])}
+                              className="btn-outline p-2.5 bg-emerald-600 hover:bg-emerald-700 text-white border-emerald-600 transition-colors tooltip flex items-center gap-1 text-xs font-semibold"
+                              data-tip="Send WhatsApp Reminder"
+                            >
+                              <MessageSquare size={14} /> WA
+                            </button>
+                            <Link href={`/school/${schoolUser.schoolId}/fees/collect?appId=${encodeURIComponent(d.appId || "")}`} className="btn-primary px-3 py-2.5 text-xs font-semibold flex items-center gap-1">
+                              Fee Portal <ArrowRight size={14} />
                             </Link>
                           </div>
                         )}
@@ -447,6 +495,65 @@ export default function FeeDuesPage() {
           </div>
         )}
       </div>
+      <WhatsAppSendModal
+        open={Boolean(waTargetIds?.length)}
+        onClose={() => setWaTargetIds(null)}
+        branch={branch}
+        triggerKey={waIncludeAmount ? "fee_due" : "fee_due_general"}
+        title="Send Fee Due on WhatsApp"
+        targetType="student"
+        studentIds={waTargetIds || []}
+        initialParams={{
+          period: periodLabel,
+          dueDate: waDueDate || defaultDueDate || "-",
+          schoolName: schoolUser?.schoolName || "-",
+        }}
+        perStudentParams={Object.fromEntries(
+          dues
+            .filter(d => (waTargetIds || []).includes(d.studentId))
+            .map(d => [d.studentId, { amount: d.due, period: periodLabel }])
+        )}
+        extraSection={
+          <div className="space-y-3">
+            <div
+              onClick={() => setWaIncludeAmount(v => !v)}
+              className={`flex items-center justify-between gap-3 p-3 rounded-xl border cursor-pointer transition ${waIncludeAmount ? "border-emerald-500/40 bg-emerald-500/10" : "border-(--border) bg-(--bg)"}`}
+            >
+              <div>
+                <p className="text-xs font-semibold text-(--text)">Include Pending Amount &amp; Due Date</p>
+                <p className="text-[11px] font-medium text-(--text-muted)">
+                  {waIncludeAmount ? "Sends exact Rs. due and due date" : "Sends a gentle monthly fee reminder without amount"}
+                </p>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={waIncludeAmount}
+                className={`relative w-9 h-5 p-0 border-0 rounded-full transition-colors shrink-0 ${waIncludeAmount ? "bg-emerald-600" : "bg-gray-300 dark:bg-gray-700"}`}
+              >
+                <span className={`absolute top-0.5 w-4 h-4 rounded-full bg-white shadow transition-all ${waIncludeAmount ? "left-[18px]" : "left-0.5"}`} />
+              </button>
+            </div>
+            {waIncludeAmount && (
+              <div className="space-y-1">
+                <label className="text-xs font-medium text-(--text-muted)">Due Date</label>
+                <input
+                  type="date"
+                  required
+                  className="input w-full h-10 text-sm font-medium"
+                  value={toInputDate(waDueDate) || ""}
+                  onChange={e => setWaDueDate(e.target.value ? formatInputDate(e.target.value) : "")}
+                />
+              </div>
+            )}
+          </div>
+        }
+        sampleText={
+          waIncludeAmount
+            ? `Dear Parent,\nTuition Fee of *Rs. ${waFirstDue?.due ?? 0}* for *${waFirstDue?.studentName || "-"}* (Class ${waClassSection}) for ${periodLabel} is due on ${waDueDate || defaultDueDate || "-"} at *${schoolUser?.schoolName || "-"}*.\nKindly clear the dues on time to avoid late charges.`
+            : `Dear Parent,\nThis is a gentle reminder that the *School Fee* for *${waFirstDue?.studentName || "-"}* (Class ${waClassSection}) for *${periodLabel}* is currently pending at *${schoolUser?.schoolName || "-"}*.\nKindly clear the dues at your earliest convenience.\nThank You.`
+        }
+      />
     </RequirePermission>
   );
 }

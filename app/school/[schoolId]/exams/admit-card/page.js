@@ -33,6 +33,7 @@ import {
     Square,
     ArrowRight,
     FileText,
+    MessageSquare,
     Clock,
     Delete,
     Binary,
@@ -47,6 +48,7 @@ import secureAxios from "@/lib/secureAxios";
 import { toast } from "react-toastify";
 import RequirePermission from "@/components/school/RequirePermission";
 import { canManage } from "@/lib/school/permissionUtils";
+import WhatsAppSendModal from "@/components/school/communication/WhatsAppSendModal";
 
 import "@/components/school/exams/AdmitCardPrintLayout.css";
 
@@ -298,6 +300,9 @@ export default function AdmitCardsPage() {
                         selectAll={selectAll} searchTerm={searchTerm} setSearchTerm={setSearchTerm}
                         onNext={goToDesign}
                         searched={searched}
+                        branch={branch}
+                        examTitle={examTitle}
+                        schoolUser={schoolUser}
                     />
                 ) : (
                     <DesignStep
@@ -359,7 +364,8 @@ function SelectionStep({
     termId, setTermId, terms,
     className, setClassName, section, setSection, classData, selectedClass,
     loadStudents, loading, students, filteredStudents, selectedIds,
-    toggleSelect, selectAll, searchTerm, setSearchTerm, onNext, searched
+    toggleSelect, selectAll, searchTerm, setSearchTerm, onNext, searched,
+    branch, examTitle, schoolUser
 }) {
     return (
         <div className="animate-in fade-in slide-in-from-bottom-4 duration-500 space-y-6">
@@ -525,13 +531,48 @@ function SelectionStep({
                             </div>
                         </div>
 
-                        <button onClick={onNext} className="btn-primary px-8 h-[44px] flex items-center gap-2 shadow-xl shadow-orange-500/10">
-                            Configure Layout <ArrowRight size={18} />
-                        </button>
+                        <div className="flex items-center gap-2">
+                            <AdmitWaButton
+                                branch={branch}
+                                examTitle={examTitle}
+                                selectedIds={Array.from(selectedIds)}
+                                schoolName={schoolUser?.schoolName || "School"}
+                            />
+                            <button onClick={onNext} className="btn-primary px-8 h-[44px] flex items-center gap-2 shadow-xl shadow-orange-500/10">
+                                Configure Layout <ArrowRight size={18} />
+                            </button>
+                        </div>
                     </div>
                 </div>
             )}
         </div>
+    );
+}
+
+function AdmitWaButton({ branch, examTitle, selectedIds, schoolName }) {
+    const [open, setOpen] = useState(false);
+    return (
+        <>
+            <button
+                type="button"
+                onClick={() => setOpen(true)}
+                className="btn-outline h-[44px] px-4 flex items-center gap-1.5 border-emerald-500/30 bg-emerald-500/10 text-emerald-700 hover:bg-emerald-600 hover:text-white text-xs font-semibold"
+            >
+                <MessageSquare size={15} /> WhatsApp
+            </button>
+            <WhatsAppSendModal
+                open={open}
+                onClose={() => setOpen(false)}
+                branch={branch}
+                triggerKey="admit_card"
+                title="Notify Admit Card Ready"
+                targetType="student"
+                studentIds={selectedIds}
+                initialParams={{ examName: examTitle, schoolName }}
+                paramFields={[{ key: "examName", label: "Exam Name" }]}
+                sampleText="Dear Parent, Admit Card for {{1}} ({{2}}) is ready. Please clear dues & collect. - {{3}}"
+            />
+        </>
     );
 }
 

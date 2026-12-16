@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { CalendarDays, Plus, Search, Trash2 } from "lucide-react";
+import { CalendarDays, Plus, Search, Trash2, MessageSquare } from "lucide-react";
 import RequirePermission from "@/components/school/RequirePermission";
 import { useSchool } from "@/context/SchoolContext";
 import { useBranch } from "@/context/BranchContext";
@@ -10,7 +10,8 @@ import { db } from "@/lib/firebase";
 import { collection, doc, getDoc, getDocs, orderBy, query } from "firebase/firestore";
 import { toast } from "react-toastify";
 import secureAxios from "@/lib/secureAxios";
-import { formatDate } from "@/lib/dateUtils";
+import { formatDate, formatInputDate } from "@/lib/dateUtils";
+import WhatsAppSendModal from "@/components/school/communication/WhatsAppSendModal";
 
 export default function SchoolHolidayPage() {
   const { schoolUser, sessionList, currentSession, setLoading } = useSchool();
@@ -28,6 +29,19 @@ export default function SchoolHolidayPage() {
   });
   const [holidays, setHolidays] = useState([]);
   const [openAdd, setOpenAdd] = useState(false);
+  const [searched, setSearched] = useState(false);
+
+  useEffect(() => {
+    if (currentSession && !filters.session) {
+      setFilters(f => ({ ...f, session: currentSession }));
+    }
+  }, [currentSession]);
+
+  useEffect(() => {
+    if (schoolUser?.schoolId && branch && filters.session) {
+      fetchHolidays();
+    }
+  }, [schoolUser?.schoolId, branch, filters.session]);
 
   async function fetchHolidays() {
     if (!filters.session) return;
@@ -45,6 +59,7 @@ export default function SchoolHolidayPage() {
       const snap = await getDoc(ref);
       if (!snap.exists()) {
         setHolidays([]);
+        setSearched(true);
         return;
       }
       const today = new Date();
@@ -69,6 +84,7 @@ export default function SchoolHolidayPage() {
         (a, b) => new Date(a.from).getTime() - new Date(b.from).getTime()
       );
       setHolidays(rows);
+      setSearched(true);
     } catch (err) {
       toast.error("Failed to load holidays");
     } finally {
@@ -142,9 +158,25 @@ export default function SchoolHolidayPage() {
             </button>
           </div>
         </div>
-        {filtered.length === 0 ? (
-          <div className="text-center py-20 text-(--text-muted)">
-            No holidays found
+        {!searched ? (
+          <div className="flex flex-col items-center justify-center py-16 px-4 bg-(--bg-card) border border-dashed border-(--border) rounded-2xl text-center">
+            <div className="w-14 h-14 rounded-2xl bg-(--bg) border border-(--border) flex items-center justify-center text-(--text-muted) mb-4">
+              <Search size={24} />
+            </div>
+            <h3 className="text-base font-semibold text-(--text)">Search Holidays</h3>
+            <p className="text-xs font-medium text-(--text-muted) mt-1 max-w-xs">
+              Select a session and status above, then click <span className="text-(--primary) font-semibold">Search</span> to view holidays.
+            </p>
+          </div>
+        ) : filtered.length === 0 ? (
+          <div className="flex flex-col items-center justify-center py-16 px-4 bg-(--bg-card) border border-dashed border-(--border) rounded-2xl text-center">
+            <div className="w-14 h-14 rounded-2xl bg-(--bg) border border-(--border) flex items-center justify-center text-(--text-muted) mb-4">
+              <CalendarDays size={24} />
+            </div>
+            <h3 className="text-base font-semibold text-(--text)">No Holidays Found</h3>
+            <p className="text-xs font-medium text-(--text-muted) mt-1 max-w-xs">
+              No holidays match the selected session or status filter.
+            </p>
           </div>
         ) : (
           Object.entries(grouped).map(([month, items]) => (
@@ -201,6 +233,8 @@ function HolidayCard({ holiday, onDelete }) {
   const { branch, branchInfo } = useBranch();
   const currentPlan = branchInfo?.plan || schoolUser?.plan || "trial";
   const canDelete = hasPermission(schoolUser, "holiday.manage", false, currentPlan);
+  const canWhatsApp = hasPermission(schoolUser, "communication.whatsapp.manage", false, currentPlan);
+  const [openWa, setOpenWa] = useState(false);
   const STATUS_UI = {
     ongoing: {
       bg: "bg-(--status-p-bg)",
@@ -227,6 +261,67 @@ function HolidayCard({ holiday, onDelete }) {
   const todayName = new Date().toLocaleDateString("en-IN", {
     weekday: "long",
   });
+  const toIso = (val) => {
+    if (!val) return "";
+    const d = typeof val.toDate === "function" ? val.toDate() : new Date(val);
+    return isNaN(d.getTime()) ? "" : d.toLocaleDateString("en-CA");
+  };
+  const nextIso = (val) => {
+    const iso = toIso(val);
+    if (!iso) return "";
+    const d = new Date(`${iso}T00:00:00`);
+    d.setDate(d.getDate() + 1);
+    return d.toLocaleDateString("en-CA");
+  };
+  const initialFromIso = toIso(holiday.from);
+  const initialToIso = toIso(holiday.to);
+  const [waConfig, setWaConfig] = useState({
+    isRange: Boolean(initialToIso && initialToIso !== initialFromIso),
+    fromIso: initialFromIso,
+    toIso: initialToIso || initialFromIso,
+    reason: holiday.title || "",
+    reopenIso: nextIso(holiday.to || holiday.from),
+    includeReason: true,
+    includeResume: false,
+  });
+
+  const openWaModal = () => {
+    const fIso = toIso(holiday.from);
+    const tIso = toIso(holiday.to);
+    setWaConfig({
+      isRange: Boolean(tIso && tIso !== fIso),
+      fromIso: fIso,
+      toIso: tIso || fIso,
+      reason: holiday.title || "",
+      reopenIso: nextIso(holiday.to || holiday.from),
+      includeReason: true,
+      includeResume: false,
+    });
+    setOpenWa(true);
+  };
+
+  const waFromDate = waConfig.fromIso ? formatInputDate(waConfig.fromIso) : "-";
+  const waToDate = waConfig.toIso ? formatInputDate(waConfig.toIso) : "-";
+  const waDay = waConfig.fromIso ? new Date(`${waConfig.fromIso}T00:00:00`).toLocaleDateString("en-IN", { weekday: "long" }) : "-";
+  const waReopenDate = waConfig.reopenIso ? formatInputDate(waConfig.reopenIso) : "-";
+  const waReason = waConfig.reason?.trim() || "-";
+  const waSchool = schoolUser?.schoolName || "-";
+
+  const waTriggerKey = waConfig.isRange
+    ? (waConfig.includeReason ? (waConfig.includeResume ? "holiday_range" : "holiday_range_short") : "holiday_range_short_general")
+    : (waConfig.includeReason ? (waConfig.includeResume ? "holiday_notice" : "holiday_short") : "holiday_short_general");
+
+  const waPreviewText = waConfig.isRange
+    ? waConfig.includeReason
+      ? waConfig.includeResume
+        ? `*Holiday Notice from ${waSchool}*\nPlease be informed that classes for *Student* (Class -) will remain closed from *${waFromDate} to ${waToDate}* on account of *${waReason}*. Regular classes will resume on ${waReopenDate}.\nThank you.`
+        : `*Holiday Notice from ${waSchool}*\nPlease be informed that classes for *Student* (Class -) will remain closed from *${waFromDate} to ${waToDate}* on account of *${waReason}*.\nThank you.`
+      : `*Holiday Notice from ${waSchool}*\nPlease be informed that classes for *Student* (Class -) will remain closed from *${waFromDate} to ${waToDate}*.\nThank you.`
+    : waConfig.includeReason
+      ? waConfig.includeResume
+        ? `*Notice from ${waSchool}*:\nClasses for *Student* (Class -) will remain closed on *${waDay}, ${waFromDate}*, due to *${waReason}*. Regular classes will resume on *${waReopenDate}*.\nThank you.`
+        : `*Holiday Notice from ${waSchool}*\nPlease be informed that classes for *Student* (Class -) will remain closed on *${waDay}, ${waFromDate}* on account of *${waReason}*.\nThank you.`
+      : `*Holiday Notice from ${waSchool}*\nPlease be informed that classes for *Student* (Class -) will remain closed on *${waDay}, ${waFromDate}*.\nThank you.`;
   async function handleDelete() {
     const ok = confirm("Delete this holiday?");
     if (!ok) return;
@@ -254,7 +349,16 @@ function HolidayCard({ holiday, onDelete }) {
         >
           {ui.label}
         </span>
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2">
+          {canWhatsApp && (
+            <button
+              onClick={openWaModal}
+              className="px-2.5 py-1 rounded-lg text-white bg-emerald-600 hover:bg-emerald-700 text-xs font-semibold flex items-center gap-1 transition cursor-pointer"
+              title="Send WhatsApp Notice"
+            >
+              <MessageSquare size={13} /> WA
+            </button>
+          )}
           {canDelete && (
             <button
               onClick={handleDelete}
@@ -304,6 +408,70 @@ function HolidayCard({ holiday, onDelete }) {
           </span>
         )}
       </div>
+      <WhatsAppSendModal
+        open={openWa}
+        onClose={() => setOpenWa(false)}
+        branch={branch}
+        triggerKey={waTriggerKey}
+        title="Broadcast Holiday on WhatsApp"
+        targetType="school"
+        initialParams={{
+          schoolName: waSchool,
+          day: waDay,
+          date: waFromDate,
+          fromDate: waFromDate,
+          toDate: waToDate,
+          reason: waReason,
+          reopenDate: waReopenDate,
+        }}
+        extraSection={
+          <div className="space-y-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+              <div
+                onClick={() => setWaConfig(p => ({ ...p, includeReason: !p.includeReason, includeResume: !p.includeReason ? p.includeResume : false }))}
+                className={`flex items-center justify-between gap-2 p-3 rounded-xl border cursor-pointer transition ${waConfig.includeReason ? "border-emerald-500/40 bg-emerald-500/10" : "border-(--border) bg-(--bg)"}`}
+              >
+                <span className="font-semibold text-(--text)">Include Reason</span>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={waConfig.includeReason}
+                  className={`relative w-9 h-5 p-0 border-0 rounded-full transition-colors shrink-0 ${waConfig.includeReason ? "bg-emerald-600" : "bg-gray-300 dark:bg-gray-700"}`}
+                >
+                  <span className={`absolute top-0.5 w-4 h-4 rounded-full bg-white shadow transition-all ${waConfig.includeReason ? "left-[18px]" : "left-0.5"}`} />
+                </button>
+              </div>
+              <div
+                onClick={() => setWaConfig(p => ({ ...p, includeResume: !p.includeResume, includeReason: !p.includeResume ? true : p.includeReason }))}
+                className={`flex items-center justify-between gap-2 p-3 rounded-xl border cursor-pointer transition ${waConfig.includeResume ? "border-emerald-500/40 bg-emerald-500/10" : "border-(--border) bg-(--bg)"}`}
+              >
+                <span className="font-semibold text-(--text)">Include Resume Date</span>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={waConfig.includeResume}
+                  className={`relative w-9 h-5 p-0 border-0 rounded-full transition-colors shrink-0 ${waConfig.includeResume ? "bg-emerald-600" : "bg-gray-300 dark:bg-gray-700"}`}
+                >
+                  <span className={`absolute top-0.5 w-4 h-4 rounded-full bg-white shadow transition-all ${waConfig.includeResume ? "left-[18px]" : "left-0.5"}`} />
+                </button>
+              </div>
+            </div>
+            {waConfig.includeResume && (
+              <div className="space-y-1">
+                <label className="text-xs font-medium text-(--text-muted)">Classes Resume On</label>
+                <input
+                  type="date"
+                  required
+                  className="input w-full h-9 text-sm font-medium"
+                  value={waConfig.reopenIso}
+                  onChange={e => setWaConfig(p => ({ ...p, reopenIso: e.target.value }))}
+                />
+              </div>
+            )}
+          </div>
+        }
+        sampleText={waPreviewText}
+      />
     </div>
   );
 }

@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { fetchSchools } from "@/lib/admin/schoolService";
-import { Plus, Eye, Pencil, Lock, LockOpen, ShieldCheck } from "lucide-react";
+import { Plus, Eye, Pencil, Lock, LockOpen } from "lucide-react";
 import AddSchoolModal from "./AddSchoolModal";
 import Link from "next/link";
 import { fetchOrganizations } from "@/lib/admin/organizationService";
@@ -79,7 +79,7 @@ export default function SchoolsPage() {
             <tbody className="divide-y divide-[var(--border)]">
               {loadingSchool && (
                 <tr>
-                  <td colSpan={7} className="px-6 py-16 text-center">
+                  <td colSpan={6} className="px-6 py-16 text-center">
                     <div className="flex flex-col items-center gap-2">
                       <div className="w-8 h-8 border-3 border-(--primary)/20 border-t-(--primary) rounded-full animate-spin" />
                       <span className="text-[9px] font-bold text-[var(--text-muted)] uppercase">Synchronizing...</span>
