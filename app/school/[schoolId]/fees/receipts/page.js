@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { Search, History, Calendar, User, ArrowDown, Download, Printer, FileText, ChevronRight, X, Hash, FileWarning, MessageCircleWarning, Receipt, MessageSquare, CircleAlert } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { Search, History, Calendar, User, ArrowDown, Download, Printer, FileText, ChevronRight, X, Hash, FileWarning, MessageCircleWarning, Receipt, MessageSquare, CircleAlert, Info, BadgeCheck } from "lucide-react";
 import { collection, query, where, orderBy, limit, startAfter, getDocs, doc, getDoc, Timestamp } from "firebase/firestore";
 import { db } from "@/lib/firebase";
 import { useSchool } from "@/context/SchoolContext";
@@ -36,6 +36,8 @@ export default function FeeReceiptsPage() {
     const [pdfOptions, setPdfOptions] = useState({ size: '1/2', copies: 2 });
     const [selectedReceiptIds, setSelectedReceiptIds] = useState([]);
     const [waReceipts, setWaReceipts] = useState([]);
+    const [infoReceipt, setInfoReceipt] = useState(null);
+    const didAutoLoadRef = useRef(false);
 
     const getClassName = id => (id ? (classData?.find(c => c.id === id)?.name || id) : "");
     const getSectionName = (cid, sid) => (cid && sid ? (classData?.find(c => c.id === cid)?.sections?.find(s => s.id === sid)?.name || sid) : "");
@@ -48,7 +50,14 @@ export default function FeeReceiptsPage() {
         }
     }, [searchType]);
 
-    const searchReceipts = async (loadMore = false) => {
+    useEffect(() => {
+        if (!didAutoLoadRef.current && branch && schoolUser && searchType === "date" && queryText) {
+            didAutoLoadRef.current = true;
+            searchReceipts(false, true);
+        }
+    }, [branch, schoolUser, searchType, queryText]);
+
+    const searchReceipts = async (loadMore = false, silent = false) => {
         if (!queryText) {
             toast.error("Enter search value");
             return;
@@ -109,7 +118,7 @@ export default function FeeReceiptsPage() {
             setLastDoc(snap.docs[snap.docs.length - 1] || null);
             setHasMore(snap.docs.length === PAGE_SIZE);
 
-            if (!loadMore && data.length === 0) {
+            if (!loadMore && !silent && data.length === 0) {
                 toast.info("No receipts found for this search.");
             }
         } catch (e) {
@@ -128,7 +137,6 @@ export default function FeeReceiptsPage() {
         }
 
         setLoading(true);
-        if (!loadMore) setSelectedReceiptIds([]);
         try {
             const studentRef = doc(db, "schools", schoolUser.schoolId, "branches", branch, "students", studentDocId);
             const studentSnap = await getDoc(studentRef);
@@ -346,10 +354,12 @@ export default function FeeReceiptsPage() {
                                                         <MessageSquare size={13} /> WA
                                                     </button>
                                                     <button
-                                                        onClick={() => handleDownloadRequest(r)}
-                                                        className="btn-outline font-medium py-1.5 px-3 text-xs flex gap-2 bg-(--status-p-bg) text-(--status-p-text) border-(--status-p-border)"
+                                                        type="button"
+                                                        onClick={() => setInfoReceipt(r)}
+                                                        className="p-2 bg-(--bg) rounded-lg border border-(--border) hover:bg-(--status-a-bg) hover:text-(--status-a-text) hover:border-(--status-a-border) transition-all cursor-pointer"
+                                                        title="Receipt Summary"
                                                     >
-                                                        <Printer size={14} /> Print
+                                                        <Info size={14} />
                                                     </button>
                                                 </div>
                                             </td>
@@ -451,6 +461,15 @@ export default function FeeReceiptsPage() {
                     </div>
                 </div>
             )}
+            {infoReceipt && (
+                <ReceiptSummaryModal
+                    receipt={infoReceipt}
+                    getClassName={getClassName}
+                    getSectionName={getSectionName}
+                    onClose={() => setInfoReceipt(null)}
+                    onPrint={(r) => handleDownloadRequest(r)}
+                />
+            )}
             <WhatsAppSendModal
                 open={waReceipts.length > 0}
                 onClose={() => setWaReceipts([])}
@@ -475,5 +494,151 @@ export default function FeeReceiptsPage() {
                 sampleText={waReceipts[0] ? `*Rs. ${waReceipts[0].paidAmount || waReceipts[0].amount || 0}* received towards the fees for *${waReceipts[0].studentName || "-"}* (Class ${`${getClassName(waReceipts[0].className)} ${getSectionName(waReceipts[0].className, waReceipts[0].section)}`.trim() || "-"}) at *${schoolUser?.schoolName || "-"}* on ${waReceipts[0].createdAt?.toDate ? formatDateSlash(waReceipts[0].createdAt.toDate()).replace(/\//g, "-") : new Date().toLocaleDateString("en-GB").replace(/\//g, "-")}.\nReceipt No: *${waReceipts[0].receiptNo || "-"}*.\nThank you.` : ""}
             />
         </RequirePermission>
+    );
+}
+
+function ReceiptSummaryModal({ receipt, getClassName, getSectionName, onClose, onPrint }) {
+    const formatPeriodLabel = (pKey, item = null) => {
+        if (!pKey) return item?.label || item?.name || item?.headName || "Extra";
+        if (pKey.startsWith("one_time-") || pKey.startsWith("one-time-") || pKey.startsWith("onetime-")) {
+            return "One-Time";
+        }
+        if (pKey.startsWith("yearly-")) {
+            return "Yearly";
+        }
+        if (pKey.startsWith("term-")) {
+            return `Term #${pKey.split("-").pop()}`;
+        }
+        if (pKey.startsWith("occasional-")) {
+            const parts = pKey.split("-");
+            const ym = parts.slice(-2);
+            if (ym.length === 2 && ym[0].length === 4) {
+                const dt = new Date(`${ym[0]}-${ym[1]}-01`);
+                const ml = dt.toLocaleString("en-US", { month: "short", year: "numeric" });
+                return `Occasional (${ml})`;
+            }
+            return "Occasional";
+        }
+        if (/^\d{4}-\d{2}$/.test(pKey)) {
+            const dt = new Date(`${pKey}-01T00:00:00`);
+            if (!isNaN(dt.getTime())) {
+                return dt.toLocaleString("en-US", { month: "long", year: "numeric" });
+            }
+        }
+        return item?.label || item?.name || item?.headName || "Extra";
+    };
+
+    const paidAmt = Number(receipt.paidAmount ?? receipt.amount ?? 0);
+    const classSection = `${getClassName(receipt.className) || ""} ${getSectionName(receipt.className, receipt.section) || ""}`.trim() || "-";
+    const dateText = receipt.createdAt?.toDate
+        ? `${formatDateSlash(receipt.createdAt.toDate())} - ${receipt.createdAt.toDate().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`
+        : "-";
+
+    return (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs animate-in fade-in duration-200">
+            <div className="bg-(--bg-card) border border-(--border) w-full max-w-lg max-h-[90vh] flex flex-col rounded-2xl shadow-xl overflow-hidden animate-in zoom-in-95 duration-200">
+                <div className="relative p-5 border-b border-emerald-500/20 bg-emerald-500/10 text-center space-y-1 shrink-0">
+                    <button
+                        type="button"
+                        onClick={onClose}
+                        className="absolute top-3.5 right-3.5 p-1.5 rounded-lg hover:bg-black/10 text-(--text-muted) transition cursor-pointer"
+                    >
+                        <X size={17} />
+                    </button>
+                    <BadgeCheck size={34} className="text-emerald-600 mx-auto" />
+                    <h3 className="font-bold text-lg text-(--text) mb-0">Transaction Summary</h3>
+                    <p className="text-xs font-medium text-(--text-muted)">
+                        Receipt: <span className="font-semibold text-(--text)">{receipt.receiptNo || "-"}</span>
+                    </p>
+                </div>
+
+                <div className="p-5 space-y-4 flex-1 overflow-y-auto text-sm">
+                    <div className="flex items-center justify-between p-3.5 rounded-xl bg-(--bg) border border-(--border)">
+                        <div>
+                            <p className="text-[11px] uppercase tracking-wide font-medium text-(--text-muted)">Amount Paid</p>
+                            <p className="font-bold text-lg text-emerald-600 tabular-nums">₹{paidAmt.toLocaleString()}</p>
+                        </div>
+                        <div className="text-right">
+                            <p className="text-[11px] uppercase tracking-wide font-medium text-(--text-muted)">Payment Mode</p>
+                            <p className="font-bold text-sm text-(--text) uppercase">{receipt.paymentMode || "CASH"}</p>
+                        </div>
+                    </div>
+
+                    <div className="p-3.5 rounded-xl bg-(--bg) border border-(--border) space-y-2.5">
+                        <div className="flex items-center justify-between gap-3">
+                            <div className="space-y-1 text-xs min-w-0">
+                                <p className="font-bold text-sm text-(--text) capitalize truncate">
+                                    {receipt.studentName || "-"} {receipt.appId ? `(${receipt.appId})` : ""}
+                                </p>
+                                <p className="text-[11px] font-medium text-(--text-muted)">Class {classSection}</p>
+                                <p className="text-[11px] text-(--text-muted)">{dateText}</p>
+                                {receipt.collectedBy?.name && (
+                                    <p className="text-[11px] text-(--text-muted)">
+                                        Collected by: <span className="font-medium text-(--text)">{receipt.collectedBy.name}</span>
+                                    </p>
+                                )}
+                            </div>
+                            <button
+                                type="button"
+                                onClick={() => onPrint(receipt)}
+                                className="px-4 py-2 rounded-lg bg-(--primary) text-xs text-white font-semibold hover:bg-(--primary)/80 flex items-center gap-1.5 shrink-0 transition cursor-pointer"
+                            >
+                                <Download size={13} /> Receipt
+                            </button>
+                        </div>
+
+                        {receipt.items?.length > 0 && (
+                            <div className="pt-2 border-t border-(--border) space-y-1 text-[11px]">
+                                <p className="text-[10px] uppercase tracking-wide font-semibold text-(--text-muted)">Included in this Receipt</p>
+                                <div className="space-y-1 max-h-40 overflow-y-auto pr-1">
+                                    {receipt.items.flatMap((it, idx) => {
+                                        const periodTag = formatPeriodLabel(it.period, it);
+                                        const itemPaid = Number(it.amount ?? it.paid ?? 0);
+                                        if (it.headsSnapshot?.length > 0) {
+                                            const totalItemFee = it.headsSnapshot.reduce((s, h) => s + Number(h.amount || 0), 0);
+                                            return it.headsSnapshot.map((h, hi) => {
+                                                const headPaidVal = totalItemFee > 0 ? (Number(h.amount || 0) / totalItemFee) * itemPaid : itemPaid;
+                                                return (
+                                                    <div key={`${idx}-${hi}`} className="flex items-center justify-between gap-2">
+                                                        <span className="text-(--text) font-medium">
+                                                            {h.headName || "Fee"} ({periodTag})
+                                                        </span>
+                                                        <span className="font-semibold text-(--text) tabular-nums">
+                                                            ₹{Math.round(headPaidVal).toLocaleString()}
+                                                        </span>
+                                                    </div>
+                                                );
+                                            });
+                                        }
+                                        const extraName = it.label || it.name || it.headName || it.title || "Extra Fee";
+                                        return (
+                                            <div key={idx} className="flex items-center justify-between gap-2">
+                                                <span className="text-(--text) font-medium">
+                                                    {extraName}
+                                                    {it.period && periodTag !== extraName ? ` (${periodTag})` : ""}
+                                                </span>
+                                                <span className="font-semibold text-(--text) tabular-nums">
+                                                    ₹{itemPaid.toLocaleString()}
+                                                </span>
+                                            </div>
+                                        );
+                                    })}
+                                </div>
+                            </div>
+                        )}
+                    </div>
+                </div>
+
+                <div className="px-5 py-3.5 border-t border-(--border) bg-(--bg)/50 flex justify-end shrink-0">
+                    <button
+                        type="button"
+                        onClick={onClose}
+                        className="btn-primary w-full py-2 text-sm font-semibold cursor-pointer"
+                    >
+                        Done
+                    </button>
+                </div>
+            </div>
+        </div>
     );
 }

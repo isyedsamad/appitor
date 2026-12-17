@@ -82,6 +82,7 @@ export default function StudentProfilePage() {
   const [loadingFees, setLoadingFees] = useState(false);
   const [feePeriodId, setFeePeriodId] = useState(null);
   const [waConfig, setWaConfig] = useState(null);
+  const [waIncludeAmount, setWaIncludeAmount] = useState(true);
   const [showPayModal, setShowPayModal] = useState(false);
   const getClassName = id => classData.find(c => c.id === id)?.name;
   const getSectionName = (cid, sid) =>
@@ -628,6 +629,79 @@ export default function StudentProfilePage() {
 
             {activeTab === "attendance" && (
               <div className="space-y-4 animate-in fade-in slide-in-from-bottom-2 duration-300">
+                <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+                  <div className="flex flex-wrap items-end gap-3">
+                    <div className="space-y-1">
+                      <label className="text-xs font-medium text-(--text-muted)">View By</label>
+                      <div className="flex h-10 p-1 rounded-lg bg-(--bg-card) border border-(--border)">
+                        <button
+                          type="button"
+                          onClick={() => setSearchMode("month")}
+                          className={`px-3 rounded-md text-xs font-medium transition cursor-pointer ${searchMode === "month" ? "bg-(--primary) text-white" : "text-(--text-muted) hover:text-(--text)"}`}
+                        >
+                          Month
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setSearchMode("session")}
+                          className={`px-3 rounded-md text-xs font-medium transition cursor-pointer ${searchMode === "session" ? "bg-(--primary) text-white" : "text-(--text-muted) hover:text-(--text)"}`}
+                        >
+                          Session
+                        </button>
+                      </div>
+                    </div>
+                    <div className="space-y-1">
+                      <label className="text-xs font-medium text-(--text-muted)">
+                        {searchMode === "session" ? "Academic Session" : "Select Month"}
+                      </label>
+                      {searchMode === "session" ? (
+                        <select
+                          className="input h-10 text-sm rounded-lg"
+                          value={selectedSession}
+                          onChange={(e) => setSelectedSession(e.target.value)}
+                        >
+                          {sessionList?.map((s) => (
+                            <option key={s.id} value={s.id}>{s.id}</option>
+                          ))}
+                        </select>
+                      ) : (
+                        <input
+                          type="month"
+                          className="input h-10 text-sm rounded-lg"
+                          value={selectedMonth}
+                          onChange={(e) => setSelectedMonth(e.target.value)}
+                        />
+                      )}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const totalDays = Object.values(attendanceStats || {}).reduce((a, b) => a + b, 0) || 1;
+                      const pct = attendanceStats?.P ? Math.round((attendanceStats.P / totalDays) * 100) : 0;
+                      const clsSec = `${getClassName(student?.className) || ""} ${getSectionName(student?.className, student?.section) || ""}`.trim() || "-";
+                      const periodLabel = searchMode === "month" && selectedMonth
+                        ? new Date(`${selectedMonth}-01T00:00:00`).toLocaleDateString("en-IN", { month: "long", year: "numeric" })
+                        : `Session ${selectedSession}`;
+                      setWaConfig({
+                        triggerKey: "attendance_shortage",
+                        title: "Send Low Attendance Alert",
+                        initialParams: {
+                          studentName: student.name || "-",
+                          classSection: clsSec,
+                          month: periodLabel,
+                          attendancePercent: `${pct}%`,
+                          schoolName: schoolUser?.schoolName || "-",
+                        },
+                        sampleText: `*Attendance Alert*\nDear Parent, the attendance for *${student.name || "-"}* (Class ${clsSec}) for *${periodLabel}* is currently *${pct}%*.\nWhich is below the required minimum.\nKindly ensure regular attendance.\nThank you.`,
+                      });
+                    }}
+                    className="h-10 px-4 rounded-lg text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs flex items-center justify-center gap-1.5 transition cursor-pointer"
+                  >
+                    <MessageSquare size={14} /> Shortage Alert WA
+                  </button>
+                </div>
+
                 <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
                   <StatCard label="Att. %age" value={attendanceStats?.P ? `${Math.round(((attendanceStats.P || 0) / (Object.values(attendanceStats).reduce((a, b) => a + b, 0) || 1)) * 100)}%` : '0%'} icon={BadgeCheck} statusKey="basic" />
                   <StatCard label="Present" value={attendanceStats?.P ? attendanceStats.P > 0 ? attendanceStats.P.toString().padStart(2, '0') : attendanceStats.P : 0} icon={BadgeCheck} statusKey="p" />
@@ -641,77 +715,6 @@ export default function StudentProfilePage() {
                     <h3 className="font-semibold flex items-center gap-2">
                       <TrendingUp size={16} className="text-(--primary)" /> Attendance Analytics
                     </h3>
-                    <div className="flex flex-wrap items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const totalDays = Object.values(attendanceStats || {}).reduce((a, b) => a + b, 0) || 1;
-                          const pct = attendanceStats?.P ? Math.round((attendanceStats.P / totalDays) * 100) : 0;
-                          setWaConfig({
-                            triggerKey: "shortage_attendance",
-                            title: "Send Shortage Attendance Alert",
-                            initialParams: { studentName: student.name, percentage: String(pct), schoolName: schoolUser?.schoolName || "School" },
-                            paramFields: [{ key: "percentage", label: "Attendance %" }],
-                            sampleText: "Dear Parent, {{1}}'s attendance is {{2}}%, below the required minimum. - {{3}}",
-                          });
-                        }}
-                        className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-500/10 text-emerald-700 border border-emerald-500/20 hover:bg-emerald-600 hover:text-white flex items-center gap-1.5 transition cursor-pointer"
-                      >
-                        <MessageSquare size={13} /> Shortage Alert
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setWaConfig({
-                            triggerKey: "absent_alert",
-                            title: "Send Absent Alert on WhatsApp",
-                            initialParams: { studentName: student.name, date: new Date().toISOString().slice(0, 10), schoolName: schoolUser?.schoolName || "School" },
-                            paramFields: [{ key: "date", label: "Absent Date" }],
-                            sampleText: "Dear Parent, {{1}} is marked ABSENT on {{2}}. - {{3}}",
-                          });
-                        }}
-                        className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-(--danger)/10 text-(--danger) border border-(--danger)/20 hover:bg-(--danger) hover:text-white flex items-center gap-1.5 transition cursor-pointer"
-                      >
-                        <MessageSquare size={13} /> Absent Alert
-                      </button>
-                    </div>
-                    <div className="flex items-center gap-2 p-1 bg-(--bg-soft) rounded-lg border border-(--border)">
-                      <button
-                        onClick={() => setSearchMode("month")}
-                        className={`px-3 py-1 rounded text-xs font-semibold uppercase transition-all ${searchMode === "month" ? "bg-(--primary) text-white" : "text-(--text-muted) hover:text-(--text)"
-                          }`}
-                      >
-                        Month
-                      </button>
-                      <button
-                        onClick={() => setSearchMode("session")}
-                        className={`px-3 py-1 rounded text-xs font-semibold uppercase transition-all ${searchMode === "session" ? "bg-(--primary) text-white" : "text-(--text-muted) hover:text-(--text)"
-                          }`}
-                      >
-                        Session
-                      </button>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      {searchMode === "session" && (
-                        <select
-                          className="input py-1 text-sm rounded-lg"
-                          value={selectedSession}
-                          onChange={(e) => setSelectedSession(e.target.value)}
-                        >
-                          {sessionList?.map((s) => (
-                            <option key={s.id} value={s.id}>{s.id}</option>
-                          ))}
-                        </select>
-                      )}
-                      {searchMode === "month" && (
-                        <input
-                          type="month"
-                          className="input py-1 text-sm rounded-lg"
-                          value={selectedMonth}
-                          onChange={(e) => setSelectedMonth(e.target.value)}
-                        />
-                      )}
-                    </div>
                   </div>
 
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-8 items-center">
@@ -752,10 +755,10 @@ export default function StudentProfilePage() {
                       <h4 className="text-xs font-semibold text-(--text-muted)">Performance Metrics</h4>
                       <div className="space-y-2 px-4">
                         <MetricRow label="Regularity Rate" value={attendanceStats ? `${Math.round(((attendanceStats.P || 0) / (Object.values(attendanceStats).reduce((a, b) => a + b, 0) || 1)) * 100)}%` : '0%'} />
-                        <MetricRow label="Total Present" value={attendanceStats?.P || 0} color="text-green-500" />
-                        <MetricRow label="Total Absent" value={attendanceStats?.A || 0} color="text-red-500" />
-                        <MetricRow label="Total Leave" value={attendanceStats?.L || 0} color="text-orange-500" />
-                        <MetricRow label="Medical Leave" value={attendanceStats?.M || 0} color="text-blue-500" />
+                        <MetricRow label="Total Present" value={attendanceStats?.P ? String(attendanceStats.P).padStart(2, "0") : "--"} color="text-green-500" />
+                        <MetricRow label="Total Absent" value={attendanceStats?.A ? String(attendanceStats.A).padStart(2, "0") : "--"} color="text-red-500" />
+                        <MetricRow label="Total Leave" value={attendanceStats?.L ? String(attendanceStats.L).padStart(2, "0") : "--"} color="text-orange-500" />
+                        <MetricRow label="Medical Leave" value={attendanceStats?.M ? String(attendanceStats.M).padStart(2, "0") : "--"} color="text-blue-500" />
                       </div>
                     </div>
                   </div>
@@ -837,24 +840,22 @@ export default function StudentProfilePage() {
                         type="button"
                         onClick={() => {
                           const totalDue = feeSummary?.totals?.totalDue ?? 0;
+                          const clsSec = `${getClassName(student?.className) || ""} ${getSectionName(student?.className, student?.section) || ""}`.trim() || "-";
+                          const school = schoolUser?.schoolName || "-";
+                          setWaIncludeAmount(false);
                           setWaConfig({
-                            triggerKey: "fee_due",
+                            isFeeDue: true,
                             title: "Send Pending Fee Reminder",
-                            initialParams: { studentName: student.name, amount: String(totalDue), period: selectedSession, schoolName: schoolUser?.schoolName || "School" },
-                            paramFields: [
-                              { key: "amount", label: "Pending Amount (₹)" },
-                              { key: "period", label: "Period / Session" },
-                            ],
-                            sampleText: "Fee Reminder: Pending fee of Rs. {{2}} for {{1}} ({{3}}). Please pay on time. - {{4}}",
+                            initialParams: { studentName: student.name || "-", classSection: clsSec, amount: String(totalDue), period: `Session ${selectedSession}`, schoolName: school },
                           });
                         }}
-                        className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-500/10 text-emerald-700 border border-emerald-500/20 hover:bg-emerald-600 hover:text-white flex items-center gap-1.5 transition cursor-pointer"
+                        className="px-3.5 py-2 rounded-lg text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs flex items-center gap-1.5 whitespace-nowrap shrink-0 transition cursor-pointer"
                       >
-                        <MessageSquare size={13} /> Pending Fee WhatsApp
+                        <MessageSquare size={14} className="shrink-0" /> Pending Fee WA
                       </button>
-                      <p className="text-xs text-(--text-muted) font-medium">Session</p>
+                      <p className="ml-4 text-xs text-(--text-muted) font-medium">Session</p>
                       <select
-                        className="input py-1 text-sm rounded-lg"
+                        className="input py-1 text-sm rounded-sm font-medium"
                         value={selectedSession}
                         onChange={(e) => setSelectedSession(e.target.value)}
                       >
@@ -903,6 +904,63 @@ export default function StudentProfilePage() {
                               </td>
                               <td className="px-4 py-3">
                                 <div className="flex items-center justify-center gap-2">
+                                  {m.status !== 'paid' && (
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        const dueAmt = (m.total || 0) - (m.paid || 0);
+                                        const clsSec = `${getClassName(student?.className) || ""} ${getSectionName(student?.className, student?.section) || ""}`.trim() || "-";
+                                        const school = schoolUser?.schoolName || "-";
+                                        setWaIncludeAmount(true);
+                                        setWaConfig({
+                                          isFeeDue: true,
+                                          title: "Send Pending Fee Reminder",
+                                          initialParams: {
+                                            studentName: student.name || "-",
+                                            classSection: clsSec,
+                                            amount: String(dueAmt),
+                                            period: m.label,
+                                            schoolName: school,
+                                          },
+                                        });
+                                      }}
+                                      className="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold flex items-center gap-1 transition cursor-pointer"
+                                      title="Send Due Reminder on WhatsApp"
+                                    >
+                                      <MessageSquare size={13} /> WA
+                                    </button>
+                                  )}
+                                  {m.paid > 0 && (
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        const pObj = payments.find(p => p.items?.some(i => i.period === m.key));
+                                        const paidAmt = pObj?.paidAmount || m.paid || 0;
+                                        const rcptNo = pObj?.receiptNo || "-";
+                                        const pDate = pObj?.createdAt?.toDate ? pObj.createdAt.toDate().toLocaleDateString("en-GB").replace(/\//g, "-") : new Date().toLocaleDateString("en-GB").replace(/\//g, "-");
+                                        const clsSec = `${getClassName(student?.className) || ""} ${getSectionName(student?.className, student?.section) || ""}`.trim() || "-";
+                                        const school = schoolUser?.schoolName || "-";
+                                        setWaConfig({
+                                          triggerKey: "fee_paid",
+                                          title: "Send Payment Confirmation on WhatsApp",
+                                          headerText: "Payment Confirmed",
+                                          initialParams: {
+                                            amount: String(paidAmt),
+                                            studentName: student.name || "-",
+                                            classSection: clsSec,
+                                            schoolName: school,
+                                            date: pDate,
+                                            receiptNo: rcptNo,
+                                          },
+                                          sampleText: `*Rs. ${paidAmt}* received towards the fees for *${student.name || "-"}* (Class ${clsSec}) at *${school}* on ${pDate}.\nReceipt No: *${rcptNo}*.\nThank you.`,
+                                        });
+                                      }}
+                                      className="px-2.5 py-1.5 rounded-lg bg-emerald-500/15 text-emerald-700 border border-emerald-600/30 hover:bg-emerald-600 hover:text-white text-xs font-semibold flex items-center gap-1 transition cursor-pointer"
+                                      title="Send Payment Receipt on WhatsApp"
+                                    >
+                                      <MessageSquare size={13} /> WA
+                                    </button>
+                                  )}
                                   {m.status !== 'paid' && (
                                     <button
                                       onClick={() => sendFeeReminder(m.key)}
@@ -1062,13 +1120,43 @@ export default function StudentProfilePage() {
         open={Boolean(waConfig)}
         onClose={() => setWaConfig(null)}
         branch={branch}
-        triggerKey={waConfig?.triggerKey}
+        triggerKey={waConfig?.isFeeDue ? (waIncludeAmount ? "fee_due" : "fee_due_general") : waConfig?.triggerKey}
         title={waConfig?.title || "Send WhatsApp"}
         targetType="student"
         studentIds={uid ? [uid] : []}
         initialParams={waConfig?.initialParams || {}}
         paramFields={waConfig?.paramFields || []}
-        sampleText={waConfig?.sampleText || ""}
+        headerText={waConfig?.isFeeDue ? (waIncludeAmount ? "Fee Due Reminder" : "") : (waConfig?.headerText || "")}
+        extraSection={
+          waConfig?.isFeeDue ? (
+            <div
+              onClick={() => setWaIncludeAmount(v => !v)}
+              className={`flex items-center justify-between gap-3 p-3 rounded-xl border cursor-pointer transition ${waIncludeAmount ? "border-emerald-500/40 bg-emerald-500/10" : "border-(--border) bg-(--bg)"}`}
+            >
+              <div>
+                <p className="text-xs font-semibold text-(--text)">Include Pending Amount</p>
+                <p className="text-[11px] font-medium text-(--text-muted)">
+                  {waIncludeAmount ? "Sends exact Rs. due amount" : "Sends a gentle monthly fee reminder without amount"}
+                </p>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={waIncludeAmount}
+                className={`relative w-9 h-5 p-0 border-0 rounded-full transition-colors shrink-0 ${waIncludeAmount ? "bg-emerald-600" : "bg-gray-300 dark:bg-gray-700"}`}
+              >
+                <span className={`absolute top-0.5 w-4 h-4 rounded-full bg-white shadow transition-all ${waIncludeAmount ? "left-[18px]" : "left-0.5"}`} />
+              </button>
+            </div>
+          ) : null
+        }
+        sampleText={
+          waConfig?.isFeeDue
+            ? waIncludeAmount
+              ? `Dear Parent,\nTuition Fee of *Rs. ${waConfig.initialParams?.amount ?? 0}* for *${waConfig.initialParams?.studentName || "-"}* (Class ${waConfig.initialParams?.classSection || "-"}) for *${waConfig.initialParams?.period || "-"}* is due at *${waConfig.initialParams?.schoolName || "-"}*.\nKindly clear the dues on time to avoid late charges.\nThank You.`
+              : `Dear Parent,\nThis is a gentle reminder that the *School Fee* for *${waConfig.initialParams?.studentName || "-"}* (Class ${waConfig.initialParams?.classSection || "-"}) for *${waConfig.initialParams?.period || "-"}* is currently pending at *${waConfig.initialParams?.schoolName || "-"}*.\nKindly clear the dues at your earliest convenience.\nThank You.`
+            : waConfig?.sampleText || ""
+        }
       />
     </RequirePermission>
   );
@@ -1110,7 +1198,7 @@ function MetricRow({ label, value, color = "text-(--text)" }) {
   return (
     <div className="flex justify-between items-center py-1.5 border-b border-(--border) last:border-0">
       <span className="text-xs text-(--text-muted) font-semibold uppercase tracking-wider">{label}</span>
-      <span className={`text-sm font-bold ${color}`}>{value}</span>
+      <span className={`text-md font-bold ${color}`}>{value}</span>
     </div>
   );
 }
@@ -1150,135 +1238,220 @@ function Field({ label, value, onChange, placeholder, type = "text", options = [
 function FeeInfoModal({ periodId, payments, refunds, loading, onClose, onPrint }) {
   const periodPayments = payments.filter(p => p.items?.some(i => i.period === periodId || (i.id && i.id.toString() === periodId)));
   const periodRefunds = refunds.filter(r => r.refundItems?.[periodId]);
-
-  const displayPeriod = (() => {
-    if (periodId.startsWith("one-time-") || periodId.startsWith("onetime-")) {
-      const headName = periodPayments[0]?.items?.find(i => i.period === periodId)?.headsSnapshot?.[0]?.headName;
-      return headName ? `One-time: ${headName}` : "One-time Fee";
+  const totalPaid = periodPayments.reduce((s, p) => s + Number(p.paidAmount ?? p.amount ?? 0), 0);
+  const totalRefunded = periodRefunds.reduce((s, r) => s + Number(r.refundItems?.[periodId] ?? 0), 0);
+  const periodHeads = (() => {
+    for (const p of periodPayments) {
+      const item = p.items?.find(i => i.period === periodId || (i.id && i.id.toString() === periodId));
+      if (item?.headsSnapshot?.length) return item.headsSnapshot;
     }
-    if (periodId.startsWith("occasional-")) {
-      const headName = periodPayments[0]?.items?.find(i => i.period === periodId)?.headsSnapshot?.[0]?.headName;
-      const parts = periodId.split("-");
+    return [];
+  })();
+
+  const formatPeriodLabel = (pKey, item = null) => {
+    if (!pKey) return item?.label || item?.name || item?.headName || "Extra";
+    if (pKey.startsWith("one_time-") || pKey.startsWith("one-time-") || pKey.startsWith("onetime-")) {
+      return "One-Time";
+    }
+    if (pKey.startsWith("yearly-")) {
+      return "Yearly";
+    }
+    if (pKey.startsWith("term-")) {
+      return `Term #${pKey.split("-").pop()}`;
+    }
+    if (pKey.startsWith("occasional-")) {
+      const parts = pKey.split("-");
       const ym = parts.slice(-2);
       if (ym.length === 2 && ym[0].length === 4) {
         const dt = new Date(`${ym[0]}-${ym[1]}-01`);
         const ml = dt.toLocaleString("en-US", { month: "short", year: "numeric" });
-        return headName ? `Occasional: ${headName} (${ml})` : `Occasional (${ml})`;
+        return `Occasional (${ml})`;
       }
-      return headName ? `Occasional: ${headName}` : "Occasional Fee";
+      return "Occasional";
     }
-    return periodId;
-  })();
+    if (/^\d{4}-\d{2}$/.test(pKey)) {
+      const dt = new Date(`${pKey}-01T00:00:00`);
+      if (!isNaN(dt.getTime())) {
+        return dt.toLocaleString("en-US", { month: "long", year: "numeric" });
+      }
+    }
+    return item?.label || item?.name || item?.headName || "Extra";
+  };
+
+  const displayPeriod = formatPeriodLabel(periodId);
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-in fade-in duration-200">
-      <div className="bg-(--bg-card) border border-(--border) w-full max-w-2xl rounded-2xl shadow-2xl overflow-hidden animate-in zoom-in-95 duration-200">
-        <div className="py-4 px-6 border-b border-(--border) flex justify-between items-center bg-(--bg-soft)/50">
-          <div>
-            <h3 className="font-semibold text-lg flex items-center gap-2">
-              <Info size={18} className="text-(--primary)" /> Transaction Insights
-            </h3>
-            <p className="text-xs font-semibold text-(--text-muted)">Details for: <span className="font-semibold text-(--text)">{displayPeriod}</span></p>
-          </div>
-          <button onClick={onClose} className="p-2 hover:bg-(--bg-soft) rounded-xl transition-colors">
-            <X size={18} />
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs animate-in fade-in duration-200">
+      <div className="bg-(--bg-card) border border-(--border) w-full max-w-lg max-h-[90vh] flex flex-col rounded-2xl shadow-xl overflow-hidden animate-in zoom-in-95 duration-200">
+        <div className="relative p-5 border-b border-emerald-500/20 bg-emerald-500/10 text-center space-y-1 shrink-0">
+          <button
+            type="button"
+            onClick={onClose}
+            className="absolute top-3.5 right-3.5 p-1.5 rounded-lg hover:bg-black/10 text-(--text-muted) transition cursor-pointer"
+          >
+            <X size={17} />
           </button>
+          <BadgeCheck size={34} className="text-emerald-600 mx-auto" />
+          <h3 className="font-bold text-lg text-(--text) mb-0">Transaction Summary</h3>
+          <p className="text-xs font-medium text-(--text-muted)">Period: <span className="font-semibold text-(--text)">{displayPeriod}</span></p>
         </div>
 
-        <div className="p-6 space-y-6 max-h-[70vh] overflow-y-auto">
+        <div className="p-5 space-y-4 flex-1 overflow-y-auto text-sm">
           {loading ? (
-            <div className="py-20 flex flex-col items-center justify-center gap-4">
-              <div className="w-10 h-10 border-4 border-(--primary-soft) border-t-(--primary) rounded-full animate-spin"></div>
-              <p className="text-sm font-semibold text-(--text-muted)">Syncing transaction history...</p>
+            <div className="py-12 flex flex-col items-center justify-center gap-3">
+              <div className="w-8 h-8 border-4 border-(--primary-soft) border-t-(--primary) rounded-full animate-spin" />
+              <p className="text-xs font-semibold text-(--text-muted)">Loading transaction summary...</p>
             </div>
           ) : (
             <>
-              <div className="space-y-3">
-                <div className="flex justify-between items-center">
-                  <h4 className="text-sm font-semibold text-(--text) flex items-center gap-2">
-                    <BadgeCheck size={14} className="text-(--status-p-text)" /> Payments Received
-                  </h4>
-                  <span className="text-[10px] bg-(--status-p-bg) text-(--status-p-text) px-3 py-0.5 rounded-full font-semibold">
-                    {periodPayments.length} Transactions
-                  </span>
+              <div className="flex items-center justify-between p-3.5 rounded-xl bg-(--bg) border border-(--border)">
+                <div>
+                  <p className="text-[11px] uppercase tracking-wide font-medium text-(--text-muted)">Total Paid</p>
+                  <p className="font-bold text-lg text-emerald-600 tabular-nums">₹{totalPaid.toLocaleString()}</p>
+                </div>
+                <div className="text-right">
+                  <p className="text-[11px] uppercase tracking-wide font-medium text-(--text-muted)">Total Refunded</p>
+                  <p className={`font-bold text-lg tabular-nums ${totalRefunded > 0 ? "text-red-600" : "text-(--text)"}`}>
+                    ₹{totalRefunded.toLocaleString()}
+                  </p>
+                </div>
+              </div>
+
+              {/* {periodHeads.length > 0 && (
+                <div className="p-3.5 rounded-xl bg-(--bg) border border-(--border) space-y-2 text-xs">
+                  <p className="text-[11px] uppercase tracking-wide font-semibold text-(--text-muted)">Fee Breakup</p>
+                  <div className="divide-y divide-(--border)">
+                    {periodHeads.map((h, i) => (
+                      <div key={i} className="py-1.5 first:pt-0 last:pb-0 flex items-center justify-between gap-2">
+                        <span className="font-medium text-(--text)">{h.headName}</span>
+                        <span className="font-semibold text-(--text) tabular-nums">₹{Number(h.amount || 0).toLocaleString()}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )} */}
+
+              <div className="space-y-2">
+                <div className="flex items-center justify-between text-xs">
+                  <span className="font-semibold text-(--text)">Payments Received</span>
+                  <span className="font-semibold text-emerald-600">{periodPayments.length} {periodPayments.length === 1 ? "Receipt" : "Receipts"}</span>
                 </div>
                 {periodPayments.length > 0 ? (
                   <div className="space-y-2">
                     {periodPayments.map((p) => (
-                      <div key={p.id} className="p-4 rounded-xl border border-(--border) bg-(--bg) flex justify-between items-center transition-all group">
-                        <div>
-                          <div className="flex items-center gap-2 mb-1">
-                            <span className="font-bold text-md">₹ {p.paidAmount?.toLocaleString() || p.amount?.toLocaleString()}</span>
-                            <span className="text-[10px] px-2 py-0.5 rounded-md bg-(--bg-card) border border-(--border) font-medium uppercase tracking-tighter">
-                              {p.paymentMode || 'CASH'}
-                            </span>
+                      <div key={p.id} className="p-3.5 rounded-xl bg-(--bg) border border-(--border) space-y-2.5">
+                        <div className="flex items-center justify-between gap-3">
+                          <div className="space-y-1 text-xs min-w-0">
+                            <div className="flex items-center gap-2">
+                              <span className="font-bold text-sm text-(--text) tabular-nums">₹{(p.paidAmount ?? p.amount ?? 0).toLocaleString()}</span>
+                              <span className="text-[10px] px-2 py-0.5 rounded-md bg-(--bg-card) border border-(--border) font-semibold uppercase text-(--text-muted)">
+                                {p.paymentMode || "CASH"}
+                              </span>
+                            </div>
+                            <p className="text-[13px] mb-0 font-semibold text-(--primary) font-mono truncate">{p.receiptNo || "-"}</p>
+                            <p className="text-[11px] font-medium text-(--text-muted)">
+                              {p.createdAt?.toDate ? formatDateTime(p.createdAt.toDate()) : "-"}
+                            </p>
+                            {p.collectedBy?.name && (
+                              <p className="text-[11px] text-(--text-muted)">
+                                Collected by: <span className="font-medium text-(--text)">{p.collectedBy.name}</span>
+                              </p>
+                            )}
                           </div>
-                          <p className="text-[10px] text-(--text-muted) font-medium">
-                            Ref: {p.receiptNo}
-                          </p>
-                          <p className="text-[10px] text-(--text-muted) font-medium">
-                            {p.createdAt?.toDate ? formatDateTime(p.createdAt.toDate()) : 'N/A'}
-                          </p>
+                          <button
+                            type="button"
+                            onClick={() => onPrint(p)}
+                            className="px-4 py-2 rounded-lg bg-(--primary) text-xs text-white font-semibold hover:bg-(--primary)/80 flex items-center gap-1.5 shrink-0 transition cursor-pointer"
+                          >
+                            <Download size={13} /> Receipt
+                          </button>
                         </div>
-                        <button
-                          onClick={() => onPrint(p)}
-                          className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-(--bg-card) border border-(--border) text-xs font-semibold hover:bg-(--primary-soft) hover:text-(--primary) hover:border-(--primary) transition-all shadow-sm"
-                        >
-                          <Download size={14} /> Receipt
-                        </button>
+                        {p.items?.length > 0 && (
+                          <div className="pt-2 border-t border-(--border) space-y-1 text-[11px]">
+                            <p className="text-[10px] uppercase tracking-wide font-semibold text-(--text-muted)">Included in this Receipt</p>
+                            <div className="space-y-1 max-h-40 overflow-y-auto pr-1">
+                              {p.items.flatMap((it, idx) => {
+                                const periodTag = formatPeriodLabel(it.period, it);
+                                const itemPaid = Number(it.amount ?? it.paid ?? 0);
+                                if (it.headsSnapshot?.length > 0) {
+                                  const totalItemFee = it.headsSnapshot.reduce((s, h) => s + Number(h.amount || 0), 0);
+                                  return it.headsSnapshot.map((h, hi) => {
+                                    const headPaidVal = totalItemFee > 0 ? (Number(h.amount || 0) / totalItemFee) * itemPaid : itemPaid;
+                                    return (
+                                      <div key={`${idx}-${hi}`} className="flex items-center justify-between gap-2">
+                                        <span className="text-(--text) font-medium">
+                                          {h.headName || "Fee"} ({periodTag})
+                                        </span>
+                                        <span className="font-semibold text-(--text) tabular-nums">
+                                          ₹{Math.round(headPaidVal).toLocaleString()}
+                                        </span>
+                                      </div>
+                                    );
+                                  });
+                                }
+                                const extraName = it.label || it.name || it.headName || it.title || "Extra Fee";
+                                return (
+                                  <div key={idx} className="flex items-center justify-between gap-2">
+                                    <span className="text-(--text) font-medium">
+                                      {extraName}
+                                      {it.period && periodTag !== extraName ? ` (${periodTag})` : ""}
+                                    </span>
+                                    <span className="font-semibold text-(--text) tabular-nums">
+                                      ₹{itemPaid.toLocaleString()}
+                                    </span>
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        )}
                       </div>
                     ))}
                   </div>
                 ) : (
-                  <div className="py-8 text-center border-2 border-dashed border-(--border) rounded-xl text-(--text-muted) opacity-60 italic text-sm">
+                  <div className="py-5 text-center border border-dashed border-(--border) rounded-xl text-(--text-muted) text-xs">
                     No payments found for this period
                   </div>
                 )}
               </div>
-              <div className="space-y-3">
-                <div className="flex justify-between items-center">
-                  <h4 className="text-sm font-semibold text-(--text) flex items-center gap-2">
-                    <History size={14} className="text-red-500" /> Refunds Issued
-                  </h4>
-                </div>
-                {periodRefunds.length > 0 ? (
+
+              {periodRefunds.length > 0 ? (
+                <div className="space-y-2">
+                  <span className="text-xs font-semibold text-red-600 block">Refunds Issued ({periodRefunds.length})</span>
                   <div className="space-y-2">
                     {periodRefunds.map((r) => (
-                      <div key={r.id} className="p-4 rounded-xl border border-red-500/20 bg-red-500/5 flex justify-between items-center border-dashed">
-                        <div className="space-y-1">
-                          <div className="flex items-center gap-2">
-                            <span className="font-bold text-sm text-red-500">₹{r.refundItems[periodId]?.toLocaleString()}</span>
-                            <span className="text-[10px] px-1.5 py-0.5 rounded bg-red-500/10 text-red-500 font-bold uppercase">
-                              {r.payType || 'CASH'}
-                            </span>
-                          </div>
-                          <p className="text-[10px] text-(--text-muted) font-medium">
-                            {r.createdAt?.toDate ? formatDateTime(r.createdAt.toDate()) : 'N/A'}
-                          </p>
-                          {r.remark && <p className="text-[10px] italic opacity-60">"{r.remark}"</p>}
+                      <div key={r.id} className="p-3.5 rounded-xl border border-red-500/20 bg-red-500/5 space-y-1 text-xs">
+                        <div className="flex items-center justify-between">
+                          <span className="font-bold text-sm text-red-600 tabular-nums">₹{r.refundItems[periodId]?.toLocaleString()}</span>
+                          <span className="text-[10px] px-2 py-0.5 rounded bg-red-500/10 text-red-600 font-semibold uppercase">
+                            {r.payType || "CASH"}
+                          </span>
                         </div>
-                        {/* <div className="p-2 rounded-full bg-red-500/10 text-red-500">
-                          <ExternalLink size={14} />
-                        </div> */}
+                        <p className="text-[11px] text-(--text-muted)">
+                          {r.createdAt?.toDate ? formatDateTime(r.createdAt.toDate()) : "-"}
+                        </p>
+                        {r.remark && <p className="text-[11px] text-(--text-muted)">{r.remark}</p>}
                       </div>
                     ))}
                   </div>
-                ) : (
-                  <div className="py-8 text-center border border-(--border) rounded-xl text-(--text-muted) opacity-40 text-xs">
-                    No refunds processed for this period
-                  </div>
-                )}
-              </div>
+                </div>
+              ) : (
+                <div className="px-3.5 py-2.5 rounded-xl bg-(--bg) border border-(--border) flex items-center justify-between text-xs text-(--text-muted)">
+                  <span>Refunds Issued</span>
+                  <span className="font-medium">None</span>
+                </div>
+              )}
             </>
           )}
         </div>
 
-        <div className="p-4 border-t border-(--border) bg-(--bg-soft)/30 flex justify-end">
+        <div className="px-5 py-3.5 border-t border-(--border) bg-(--bg)/50 flex justify-end">
           <button
+            type="button"
             onClick={onClose}
-            className="px-4 py-2 rounded-xl bg-(--bg-card) border border-(--border) font-semibold text-sm hover:bg-(--bg-soft) transition-all shadow-sm"
+            className="btn-primary w-full py-2 text-sm font-semibold cursor-pointer"
           >
-            Close Insights
+            Done
           </button>
         </div>
       </div>

@@ -1,7 +1,7 @@
 "use client";
 
-import { useState } from "react";
-import { UserX, Search, MessageSquare } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { UserX, UserCheck, Search, MessageSquare } from "lucide-react";
 import { collection, doc, getDoc, getDocs, query, where } from "firebase/firestore";
 import { db } from "@/lib/firebase";
 import { useSchool } from "@/context/SchoolContext";
@@ -21,12 +21,20 @@ export default function AbsenteeAlertsPage() {
   const [selectedIds, setSelectedIds] = useState([]);
   const [waTargetIds, setWaTargetIds] = useState(null);
   const [searched, setSearched] = useState(false);
+  const didAutoLoadRef = useRef(false);
 
   const resetResults = () => {
     setAbsentStudents([]);
     setSelectedIds([]);
     setSearched(false);
   };
+
+  useEffect(() => {
+    if (!didAutoLoadRef.current && branch && schoolUser && currentSession && date) {
+      didAutoLoadRef.current = true;
+      loadAbsentStudents();
+    }
+  }, [branch, schoolUser, currentSession, date]);
 
   const getClassName = id => (id ? (classData?.find(c => c.id === id)?.name || id) : "");
   const getSectionName = (cid, sid) => (cid && sid ? (classData?.find(c => c.id === cid)?.sections?.find(s => s.id === sid)?.name || sid) : "");
@@ -273,14 +281,30 @@ export default function AbsenteeAlertsPage() {
               <tbody className="divide-y divide-(--border)">
                 {!searched ? (
                   <tr>
-                    <td colSpan={5} className="px-4 py-12 text-center text-(--text-muted)">
-                      Select date and optional class/section, then click <span className="font-semibold text-(--text)">Load Absentees</span> to view absent students.
+                    <td colSpan={5} className="px-4 py-12">
+                      <div className="flex flex-col items-center justify-center text-center">
+                        <div className="w-14 h-14 rounded-2xl bg-(--bg) border border-(--border) flex items-center justify-center text-(--text-muted) mb-3">
+                          <Search size={24} />
+                        </div>
+                        <h3 className="text-base font-semibold text-(--text)">Load Absentee List</h3>
+                        <p className="text-xs font-medium text-(--text-muted) mt-1 max-w-sm">
+                          Select a date and optional class or section, then click <span className="font-semibold text-(--text)">Load Absentees</span> to view absent students.
+                        </p>
+                      </div>
                     </td>
                   </tr>
                 ) : absentStudents.length === 0 ? (
                   <tr>
-                    <td colSpan={5} className="px-4 py-10 text-center text-(--text-muted)">
-                      No absent students found for {formattedDate}.
+                    <td colSpan={5} className="px-4 py-12">
+                      <div className="flex flex-col items-center justify-center text-center">
+                        <div className="w-14 h-14 rounded-2xl bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center text-emerald-600 mb-3">
+                          <UserCheck size={24} />
+                        </div>
+                        <h3 className="text-base font-semibold text-(--text)">No Absentees Found</h3>
+                        <p className="text-xs font-medium text-(--text-muted) mt-1 max-w-sm">
+                          No absent students were recorded for {formattedDate}.
+                        </p>
+                      </div>
                     </td>
                   </tr>
                 ) : absentStudents.map(s => (
