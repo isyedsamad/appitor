@@ -33,6 +33,7 @@ export async function POST(req) {
     if (!ALLOWED_PAY_TYPES.includes(payType)) {
       return NextResponse.json({ message: "Invalid payment mode" }, { status: 400 });
     }
+    const paymentRefNo = payType !== "cash" ? String(payment.paymentRefNo || "").trim() : "";
 
     const user = await verifyUser(req, "fee.operations.manage", false, branch);
     const nowTs = Timestamp.now();
@@ -312,6 +313,7 @@ export async function POST(req) {
         sessionId,
         receiptNo,
         paymentMode: payType,
+        ...(paymentRefNo ? { paymentRefNo } : {}),
         remark: payment.remark || "",
         createdAt: nowServer,
         createdDay: formatDate(),
@@ -341,6 +343,7 @@ export async function POST(req) {
         },
         remark: payment.remark || "",
         paymentMode: payType,
+        ...(paymentRefNo ? { paymentRefNo } : {}),
         createdAt: nowServer,
       });
 

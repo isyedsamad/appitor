@@ -159,6 +159,14 @@ export default function PublicReceiptPage() {
               <span className="text-(--text-muted) font-medium">Date &amp; Time</span>
               <span className="font-semibold text-(--text)">{dateText}</span>
             </div>
+            {receipt.paymentRefNo && (
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-(--text-muted) font-medium">
+                  {receipt.paymentMode === "cheque" ? "Cheque Number" : receipt.paymentMode === "netbanking" ? "Bank Ref / UTR" : receipt.paymentMode === "card" ? "Card Txn ID" : "UPI Txn ID"}
+                </span>
+                <span className="font-mono font-semibold text-(--text)">{receipt.paymentRefNo}</span>
+              </div>
+            )}
             {receipt.collectedBy && (
               <div className="flex items-center justify-between gap-2">
                 <span className="text-(--text-muted) font-semibold">Collected By</span>

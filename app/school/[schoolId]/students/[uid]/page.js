@@ -1354,6 +1354,11 @@ function FeeInfoModal({ periodId, payments, refunds, loading, onClose, onPrint }
                               </span>
                             </div>
                             <p className="text-[13px] mb-0 font-semibold text-(--primary) font-mono truncate">{p.receiptNo || "-"}</p>
+                            {p.paymentRefNo && (
+                              <p className="text-[11px] font-medium text-(--text-muted) font-mono">
+                                {p.paymentMode === "cheque" ? "Cheque No" : "Txn ID"}: <span className="text-(--text)">{p.paymentRefNo}</span>
+                              </p>
+                            )}
                             <p className="text-[11px] font-medium text-(--text-muted)">
                               {p.createdAt?.toDate ? formatDateTime(p.createdAt.toDate()) : "-"}
                             </p>

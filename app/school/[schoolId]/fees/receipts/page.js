@@ -564,6 +564,11 @@ function ReceiptSummaryModal({ receipt, getClassName, getSectionName, onClose, o
                         <div className="text-right">
                             <p className="text-[11px] uppercase tracking-wide font-medium text-(--text-muted)">Payment Mode</p>
                             <p className="font-bold text-sm text-(--text) uppercase">{receipt.paymentMode || "CASH"}</p>
+                            {receipt.paymentRefNo && (
+                                <p className="text-[11px] font-medium text-(--text-muted) font-mono mt-0.5">
+                                    {receipt.paymentMode === "cheque" ? "Cheque No" : "Txn ID"}: {receipt.paymentRefNo}
+                                </p>
+                            )}
                         </div>
                     </div>
 

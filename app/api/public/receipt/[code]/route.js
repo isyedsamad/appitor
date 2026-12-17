@@ -79,6 +79,7 @@ export async function GET(req, context) {
         refundedAmount: Number(payData.refundedAmount || 0),
         discount: payData.discount || null,
         paymentMode: payData.paymentMode || "cash",
+        paymentRefNo: payData.paymentRefNo || "",
         remark: payData.remark || "",
         collectedBy: payData.collectedBy?.name || "",
         items: (payData.items || []).map(it => ({

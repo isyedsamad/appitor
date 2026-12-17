@@ -52,6 +52,13 @@ const PAY_MODES = [
   { id: "cheque", label: "Cheque" },
 ];
 
+const PAY_REF_CONFIG = {
+  upi: { label: "UPI Transaction ID (Optional)", shortLabel: "UPI Txn ID", placeholder: "e.g. UTR / UPI Ref No." },
+  card: { label: "Card Transaction ID (Optional)", shortLabel: "Card Txn ID", placeholder: "e.g. RRN / Auth Code" },
+  netbanking: { label: "Bank Transaction ID (Optional)", shortLabel: "Bank Ref / UTR", placeholder: "e.g. NEFT / IMPS / RTGS Ref" },
+  cheque: { label: "Cheque Number (Optional)", shortLabel: "Cheque No", placeholder: "e.g. 6-digit Cheque No." },
+};
+
 export default function FeeCollectionPage() {
   const searchParams = useSearchParams();
   const urlAppId = searchParams.get("appId");
@@ -76,6 +83,7 @@ export default function FeeCollectionPage() {
   const [payment, setPayment] = useState({
     paidAmount: "",
     payType: "cash",
+    paymentRefNo: "",
     discountType: "flat",
     discountValue: "",
     remark: "",
@@ -147,6 +155,7 @@ export default function FeeCollectionPage() {
       setPayment({
         paidAmount: "",
         payType: "cash",
+        paymentRefNo: "",
         discountType: prof?.discount?.type || "flat",
         discountValue: prof?.discount?.value ? String(prof.discount.value) : "",
         remark: prof?.discount?.reason ? `Discount: ${prof.discount.reason}` : "",
@@ -378,6 +387,7 @@ export default function FeeCollectionPage() {
         discountAmount,
         balanceDue: finalDue,
         payType: payment.payType,
+        paymentRefNo: payment.payType !== "cash" ? payment.paymentRefNo.trim() : "",
         remark: payment.remark,
         items: step2Items.map(i => ({ label: i.label, amount: i.amount })),
         collectedAt: new Date().toLocaleString(),
@@ -993,7 +1003,7 @@ export default function FeeCollectionPage() {
                         <button
                           key={m.id}
                           type="button"
-                          onClick={() => setPayment(p => ({ ...p, payType: m.id }))}
+                          onClick={() => setPayment(p => ({ ...p, payType: m.id, ...(m.id === "cash" ? { paymentRefNo: "" } : {}) }))}
                           className={`py-1.5 rounded-md text-[11px] font-medium border transition cursor-pointer ${payment.payType === m.id
                             ? "border-(--primary) bg-(--primary) text-white"
                             : "border-(--border) bg-(--bg)/50 text-(--text-muted) hover:text-(--text)"
@@ -1029,6 +1039,20 @@ export default function FeeCollectionPage() {
                       </button>
                     </div>
                   </div>
+
+                  {payment.payType !== "cash" && PAY_REF_CONFIG[payment.payType] && (
+                    <div className="space-y-1">
+                      <label className="text-xs font-medium text-(--text-muted)">
+                        {PAY_REF_CONFIG[payment.payType].label}
+                      </label>
+                      <input
+                        className="input w-full h-10 text-xs"
+                        placeholder={PAY_REF_CONFIG[payment.payType].placeholder}
+                        value={payment.paymentRefNo}
+                        onChange={e => setPayment(p => ({ ...p, paymentRefNo: e.target.value }))}
+                      />
+                    </div>
+                  )}
 
                   <div className="space-y-1">
                     <label className="text-xs font-medium text-(--text-muted)">Remark / Ref (Optional)</label>
@@ -1164,6 +1188,12 @@ export default function FeeCollectionPage() {
                     <span className="tabular-nums">₹{finalDue.toLocaleString()}</span>
                   </div>
                 </div>
+                {payment.payType !== "cash" && payment.paymentRefNo?.trim() && (
+                  <div className="pt-1.5 border-t border-(--border) text-[11px] text-(--text-muted) flex justify-between gap-2">
+                    <span>{PAY_REF_CONFIG[payment.payType]?.shortLabel || "Transaction ID"}</span>
+                    <span className="font-semibold text-(--text)">{payment.paymentRefNo.trim()}</span>
+                  </div>
+                )}
                 {payment.remark && (
                   <div className="pt-1.5 border-t border-(--border) text-[11px] text-(--text-muted)">
                     Remark: <span className="text-(--text)">{payment.remark}</span>
@@ -1216,6 +1246,12 @@ export default function FeeCollectionPage() {
                   <span className="text-(--text-muted)">Session</span>
                   <span className="font-medium text-(--text)">{sessionId}</span>
                 </div>
+                {savedReceipt?.paymentRefNo && (
+                  <div className="flex justify-between">
+                    <span className="text-(--text-muted)">{PAY_REF_CONFIG[savedReceipt.payType]?.shortLabel || "Transaction ID"}</span>
+                    <span className="font-semibold text-(--text)">{savedReceipt.paymentRefNo}</span>
+                  </div>
+                )}
               </div>
 
               {savedReceipt?.items?.length > 0 && (
