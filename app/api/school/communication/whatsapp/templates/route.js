@@ -21,15 +21,21 @@ export async function GET(req) {
       branchRef.collection("whatsapp_wallet_logs").orderBy("createdAt", "desc").limit(15).get(),
     ]);
 
+    const rawPrincipal = branchSnap.data()?.principalSummary || {};
+    const principalPhones = Array.isArray(rawPrincipal.phones) && rawPrincipal.phones.length > 0
+      ? rawPrincipal.phones
+      : (rawPrincipal.phone ? [rawPrincipal.phone] : []);
+
     return NextResponse.json({
       whatsappPoints: Number(branchSnap.data()?.whatsappPoints || 0),
       totalStudents: Number(dashSnap.data()?.studentCount || 0),
       templates: DEFAULT_TRIGGERS,
       principalTemplates: PRINCIPAL_SUMMARY_TEMPLATES,
-      principalSummary: branchSnap.data()?.principalSummary || {
-        phone: "",
-        attendanceEnabled: false,
-        feeEnabled: false,
+      principalSummary: {
+        phone: principalPhones[0] || "",
+        phones: principalPhones,
+        attendanceEnabled: Boolean(rawPrincipal.attendanceEnabled),
+        feeEnabled: Boolean(rawPrincipal.feeEnabled),
       },
       logs: logsSnap.docs.map(d => ({ id: d.id, ...d.data() })),
       walletLogs: walletSnap.docs.map(d => ({ id: d.id, ...d.data() })),

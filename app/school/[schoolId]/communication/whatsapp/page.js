@@ -18,7 +18,8 @@ import {
   BellRing,
   Pencil,
   Phone,
-  Clock
+  Clock,
+  Plus
 } from "lucide-react";
 import { useSchool } from "@/context/SchoolContext";
 import { useBranch } from "@/context/BranchContext";
@@ -42,9 +43,9 @@ export default function WhatsAppHubPage() {
   const [totalStudents, setTotalStudents] = useState(0);
   const [templates, setTemplates] = useState([]);
   const [principalTemplates, setPrincipalTemplates] = useState([]);
-  const [principalSummary, setPrincipalSummary] = useState({ phone: "", attendanceEnabled: false, feeEnabled: false });
+  const [principalSummary, setPrincipalSummary] = useState({ phone: "", phones: [], attendanceEnabled: false, feeEnabled: false });
   const [editingPrincipalPhone, setEditingPrincipalPhone] = useState(false);
-  const [principalPhoneInput, setPrincipalPhoneInput] = useState("");
+  const [principalPhonesInput, setPrincipalPhonesInput] = useState([""]);
   const [savingPrincipal, setSavingPrincipal] = useState(false);
   const [savingPrincipalKey, setSavingPrincipalKey] = useState(null);
   const [logs, setLogs] = useState([]);
@@ -79,9 +80,9 @@ export default function WhatsAppHubPage() {
       setTotalStudents(res.data.totalStudents || 0);
       setTemplates(res.data.templates || []);
       setPrincipalTemplates(res.data.principalTemplates || []);
-      const pSum = res.data.principalSummary || { phone: "", attendanceEnabled: false, feeEnabled: false };
+      const pSum = res.data.principalSummary || { phone: "", phones: [], attendanceEnabled: false, feeEnabled: false };
       setPrincipalSummary(pSum);
-      setPrincipalPhoneInput(pSum.phone || "");
+      setPrincipalPhonesInput(pSum.phones?.length ? pSum.phones : [""]);
       setLogs(res.data.logs || []);
       setWalletLogs(res.data.walletLogs || []);
     } catch (err) {
@@ -133,7 +134,7 @@ export default function WhatsAppHubPage() {
         ...nextSettings,
       });
       setPrincipalSummary(res.data.principalSummary);
-      setPrincipalPhoneInput(res.data.principalSummary.phone || "");
+      setPrincipalPhonesInput(res.data.principalSummary.phones?.length ? res.data.principalSummary.phones : [""]);
       if (closeEdit) setEditingPrincipalPhone(false);
       toast.success("Principal Summary settings updated");
     } catch (err) {
@@ -358,7 +359,7 @@ export default function WhatsAppHubPage() {
                   <Phone size={18} />
                 </div>
                 <div>
-                  <p className="text-sm font-semibold text-(--text)">Principal WhatsApp Number</p>
+                  <p className="text-sm font-semibold text-(--text)">Principal WhatsApp Numbers (Max 3)</p>
                   <p className="text-xs text-(--text-muted) font-medium">
                     Daily Automated Summaries · <strong className="text-emerald-600 font-bold">100% FREE (0 Wallet Points Charged)</strong>
                   </p>
@@ -368,49 +369,93 @@ export default function WhatsAppHubPage() {
                 <form
                   onSubmit={(e) => {
                     e.preventDefault();
-                    savePrincipalSettings({ ...principalSummary, phone: principalPhoneInput }, true);
+                    const cleaned = principalPhonesInput.map(p => p.trim()).filter(Boolean);
+                    savePrincipalSettings({ ...principalSummary, phones: cleaned }, true, "phone");
                   }}
-                  className="flex flex-wrap items-center gap-2"
+                  className="flex flex-col gap-2 w-full sm:w-auto"
                 >
-                  <input
-                    type="tel"
-                    className="input h-9 w-48 text-sm font-medium"
-                    placeholder="e.g. 9876543210"
-                    value={principalPhoneInput}
-                    onChange={e => setPrincipalPhoneInput(e.target.value)}
-                    disabled={savingPrincipal}
-                    required
-                  />
-                  <button
-                    type="submit"
-                    disabled={savingPrincipal}
-                    className="px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
-                  >
-                    {savingPrincipal && <Loader2 size={13} className="animate-spin" />}
-                    Save
-                  </button>
-                  <button
-                    type="button"
-                    disabled={savingPrincipal}
-                    onClick={() => {
-                      setPrincipalPhoneInput(principalSummary.phone || "");
-                      setEditingPrincipalPhone(false);
-                    }}
-                    className="px-3 py-2 rounded-lg border border-(--border) text-xs font-medium text-(--text-muted) cursor-pointer"
-                  >
-                    Cancel
-                  </button>
+                  <div className="flex flex-col gap-2">
+                    {principalPhonesInput.map((val, idx) => (
+                      <div key={idx} className="flex items-center gap-2">
+                        <input
+                          type="tel"
+                          className="input h-9 w-full sm:w-48 text-sm font-medium"
+                          placeholder={`Number ${idx + 1} (e.g. 9876543210)`}
+                          value={val}
+                          onChange={e => {
+                            const next = [...principalPhonesInput];
+                            next[idx] = e.target.value;
+                            setPrincipalPhonesInput(next);
+                          }}
+                          disabled={savingPrincipal}
+                        />
+                        {principalPhonesInput.length > 1 && (
+                          <button
+                            type="button"
+                            disabled={savingPrincipal}
+                            onClick={() => setPrincipalPhonesInput(prev => prev.filter((_, i) => i !== idx))}
+                            className="p-2 rounded-lg border border-(--border) text-(--text-muted) hover:text-red-600 hover:border-red-500/30 cursor-pointer"
+                            title="Remove"
+                          >
+                            <X size={14} />
+                          </button>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {principalPhonesInput.length < 3 && (
+                      <button
+                        type="button"
+                        disabled={savingPrincipal}
+                        onClick={() => setPrincipalPhonesInput(prev => [...prev, ""])}
+                        className="px-3 py-1.5 rounded-lg border border-dashed border-emerald-600/40 text-emerald-700 hover:bg-emerald-500/10 text-xs font-semibold flex items-center gap-1 cursor-pointer"
+                      >
+                        <Plus size={13} /> Add Number
+                      </button>
+                    )}
+                    <button
+                      type="submit"
+                      disabled={savingPrincipal}
+                      className="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+                    >
+                      {savingPrincipal && savingPrincipalKey === "phone" && <Loader2 size={13} className="animate-spin" />}
+                      Save
+                    </button>
+                    <button
+                      type="button"
+                      disabled={savingPrincipal}
+                      onClick={() => {
+                        setPrincipalPhonesInput(principalSummary.phones?.length ? principalSummary.phones : [""]);
+                        setEditingPrincipalPhone(false);
+                      }}
+                      className="px-3 py-1.5 rounded-lg border border-(--border) text-xs font-medium text-(--text-muted) cursor-pointer"
+                    >
+                      Cancel
+                    </button>
+                  </div>
                 </form>
               ) : (
-                <div className="flex items-center gap-3">
-                  <span className="px-3.5 py-2 rounded-xl bg-(--bg) border border-(--border) text-sm font-semibold text-(--text) tabular-nums">
-                    {principalSummary.phone || "Not Set"}
-                  </span>
+                <div className="flex flex-wrap items-center gap-2">
+                  {principalSummary.phones?.length > 0 ? (
+                    principalSummary.phones.map((num, idx) => (
+                      <span
+                        key={idx}
+                        className="px-3 py-1.5 rounded-xl bg-(--bg) border border-(--border) text-xs sm:text-sm font-semibold text-(--text) tabular-nums"
+                      >
+                        {num}
+                      </span>
+                    ))
+                  ) : (
+                    <span className="px-3.5 py-2 rounded-xl bg-(--bg) border border-(--border) text-sm font-semibold text-(--text-muted)">
+                      Not Set
+                    </span>
+                  )}
                   {editable && (
                     <button
                       type="button"
                       onClick={() => {
-                        setPrincipalPhoneInput(principalSummary.phone || "");
+                        setPrincipalPhonesInput(principalSummary.phones?.length ? [...principalSummary.phones] : [""]);
                         setEditingPrincipalPhone(true);
                       }}
                       className="px-3.5 py-2 rounded-lg border border-(--border) hover:bg-(--bg) text-xs font-semibold text-(--text) flex items-center gap-1.5 cursor-pointer"

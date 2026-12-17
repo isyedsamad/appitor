@@ -57,8 +57,10 @@ async function handleCron(req) {
 
     const results = [];
     for (const docSnap of schedSnap.docs) {
-      const { schoolId, branchId, phone } = docSnap.data();
-      if (!schoolId || !branchId || !normalizePhone(phone)) {
+      const { schoolId, branchId, phone, phones } = docSnap.data();
+      const rawPhones = Array.isArray(phones) && phones.length > 0 ? phones : (phone ? [phone] : []);
+      const validPhones = Array.from(new Set(rawPhones.map(p => normalizePhone(p)).filter(Boolean))).slice(0, 3);
+      if (!schoolId || !branchId || validPhones.length === 0) {
         results.push({ branchId, status: "skipped", reason: "Invalid phone or branch" });
         continue;
       }
@@ -128,7 +130,7 @@ async function handleCron(req) {
           triggerKey,
           templateName: tpl.metaName,
           languageCode: tpl.languageCode || "en",
-          recipients: [{ id: "principal", name: "Principal", phone }],
+          recipients: validPhones.map((p, idx) => ({ id: `principal_${idx + 1}`, name: `Principal ${idx + 1}`, phone: p })),
           buildParams: () => paramsList,
           idempotencyKey: `principal_${type}_${branchId}_${dateStr}`,
           chargePoints: false,
