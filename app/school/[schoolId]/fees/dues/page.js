@@ -505,7 +505,6 @@ export default function FeeDuesPage() {
         studentIds={waTargetIds || []}
         initialParams={{
           period: periodLabel,
-          dueDate: waDueDate || defaultDueDate || "-",
           schoolName: schoolUser?.schoolName || "-",
         }}
         perStudentParams={Object.fromEntries(
@@ -520,9 +519,9 @@ export default function FeeDuesPage() {
               className={`flex items-center justify-between gap-3 p-3 rounded-xl border cursor-pointer transition ${waIncludeAmount ? "border-emerald-500/40 bg-emerald-500/10" : "border-(--border) bg-(--bg)"}`}
             >
               <div>
-                <p className="text-xs font-semibold text-(--text)">Include Pending Amount &amp; Due Date</p>
+                <p className="text-xs font-semibold text-(--text)">Include Pending Amount</p>
                 <p className="text-[11px] font-medium text-(--text-muted)">
-                  {waIncludeAmount ? "Sends exact Rs. due and due date" : "Sends a gentle monthly fee reminder without amount"}
+                  {waIncludeAmount ? "Sends exact Rs. due amount" : "Sends a gentle monthly fee reminder without amount"}
                 </p>
               </div>
               <button
@@ -534,23 +533,12 @@ export default function FeeDuesPage() {
                 <span className={`absolute top-0.5 w-4 h-4 rounded-full bg-white shadow transition-all ${waIncludeAmount ? "left-[18px]" : "left-0.5"}`} />
               </button>
             </div>
-            {waIncludeAmount && (
-              <div className="space-y-1">
-                <label className="text-xs font-medium text-(--text-muted)">Due Date</label>
-                <input
-                  type="date"
-                  required
-                  className="input w-full h-10 text-sm font-medium"
-                  value={toInputDate(waDueDate) || ""}
-                  onChange={e => setWaDueDate(e.target.value ? formatInputDate(e.target.value) : "")}
-                />
-              </div>
-            )}
           </div>
         }
+        headerText={waIncludeAmount ? "Fee Due Reminder" : ""}
         sampleText={
           waIncludeAmount
-            ? `Dear Parent,\nTuition Fee of *Rs. ${waFirstDue?.due ?? 0}* for *${waFirstDue?.studentName || "-"}* (Class ${waClassSection}) for ${periodLabel} is due on ${waDueDate || defaultDueDate || "-"} at *${schoolUser?.schoolName || "-"}*.\nKindly clear the dues on time to avoid late charges.`
+            ? `Dear Parent,\nTuition Fee of *Rs. ${waFirstDue?.due ?? 0}* for *${waFirstDue?.studentName || "-"}* (Class ${waClassSection}) for *${periodLabel}* is due at *${schoolUser?.schoolName || "-"}*.\nKindly clear the dues on time to avoid late charges.\nThank You.`
             : `Dear Parent,\nThis is a gentle reminder that the *School Fee* for *${waFirstDue?.studentName || "-"}* (Class ${waClassSection}) for *${periodLabel}* is currently pending at *${schoolUser?.schoolName || "-"}*.\nKindly clear the dues at your earliest convenience.\nThank You.`
         }
       />

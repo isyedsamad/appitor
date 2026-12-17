@@ -14,7 +14,11 @@ import {
   QrCode,
   Copy,
   ArrowLeft,
-  X
+  X,
+  BellRing,
+  Pencil,
+  Phone,
+  Clock
 } from "lucide-react";
 import { useSchool } from "@/context/SchoolContext";
 import { useBranch } from "@/context/BranchContext";
@@ -37,6 +41,12 @@ export default function WhatsAppHubPage() {
   const [whatsappPoints, setWhatsappPoints] = useState(0);
   const [totalStudents, setTotalStudents] = useState(0);
   const [templates, setTemplates] = useState([]);
+  const [principalTemplates, setPrincipalTemplates] = useState([]);
+  const [principalSummary, setPrincipalSummary] = useState({ phone: "", attendanceEnabled: false, feeEnabled: false });
+  const [editingPrincipalPhone, setEditingPrincipalPhone] = useState(false);
+  const [principalPhoneInput, setPrincipalPhoneInput] = useState("");
+  const [savingPrincipal, setSavingPrincipal] = useState(false);
+  const [savingPrincipalKey, setSavingPrincipalKey] = useState(null);
   const [logs, setLogs] = useState([]);
   const [walletLogs, setWalletLogs] = useState([]);
   const [quickSendTemplate, setQuickSendTemplate] = useState(null);
@@ -68,6 +78,10 @@ export default function WhatsAppHubPage() {
       setWhatsappPoints(res.data.whatsappPoints || 0);
       setTotalStudents(res.data.totalStudents || 0);
       setTemplates(res.data.templates || []);
+      setPrincipalTemplates(res.data.principalTemplates || []);
+      const pSum = res.data.principalSummary || { phone: "", attendanceEnabled: false, feeEnabled: false };
+      setPrincipalSummary(pSum);
+      setPrincipalPhoneInput(pSum.phone || "");
       setLogs(res.data.logs || []);
       setWalletLogs(res.data.walletLogs || []);
     } catch (err) {
@@ -107,6 +121,27 @@ export default function WhatsAppHubPage() {
         ? <strong key={i} className="font-semibold text-(--text)">{part.slice(1, -1)}</strong>
         : <span key={i}>{part}</span>
     );
+  };
+
+  const savePrincipalSettings = async (nextSettings, closeEdit = false, key = null) => {
+    if (!branch || !editable) return;
+    setSavingPrincipal(true);
+    setSavingPrincipalKey(key);
+    try {
+      const res = await secureAxios.post("/api/school/communication/whatsapp/principal-summary", {
+        branch,
+        ...nextSettings,
+      });
+      setPrincipalSummary(res.data.principalSummary);
+      setPrincipalPhoneInput(res.data.principalSummary.phone || "");
+      if (closeEdit) setEditingPrincipalPhone(false);
+      toast.success("Principal Summary settings updated");
+    } catch (err) {
+      toast.error(err?.response?.data?.message || "Failed to update Principal Summary");
+    } finally {
+      setSavingPrincipal(false);
+      setSavingPrincipalKey(null);
+    }
   };
 
   const handleSendBroadcast = async (e) => {
@@ -199,6 +234,12 @@ export default function WhatsAppHubPage() {
           >
             <History size={15} /> Logs &amp; Wallet
           </button>
+          <button
+            onClick={() => setTab("principal")}
+            className={`px-4 py-2 rounded-lg text-sm font-medium flex items-center gap-2 transition ${tab === "principal" ? "bg-emerald-600 text-white" : "bg-(--bg-card) border border-(--border) text-(--text)"}`}
+          >
+            <BellRing size={15} /> Principal Summary
+          </button>
         </div>
 
         {tab === "types" && (
@@ -212,9 +253,12 @@ export default function WhatsAppHubPage() {
                     </span>
                   </div>
                   <h3 className="font-semibold text-base text-(--text)">{t.label}</h3>
-                  <p className="text-xs text-(--text-muted) bg-emerald-500/5 border border-emerald-500/15 rounded-xl p-3 whitespace-pre-line leading-relaxed">
+                  <div className="text-xs text-(--text-muted) bg-emerald-500/5 border border-emerald-500/15 rounded-xl p-3 whitespace-pre-line leading-relaxed">
+                    {t.headerText && (
+                      <p className="font-bold text-(--text) text-[13px] mb-1">{t.headerText}</p>
+                    )}
                     {renderFormatted(formatSample(t))}
-                  </p>
+                  </div>
                 </div>
                 <div className="pt-1">
                   {t.targetPage ? (
@@ -297,6 +341,144 @@ export default function WhatsAppHubPage() {
                   </div>
                 ))}
               </div>
+            </div>
+          </div>
+        )}
+
+        {tab === "principal" && (
+          <div className="space-y-4">
+            <div className="bg-(--bg-card) border border-(--border) rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div className="flex items-start gap-3">
+                <div className="p-2.5 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-600">
+                  <Phone size={18} />
+                </div>
+                <div>
+                  <p className="text-sm font-semibold text-(--text)">Principal WhatsApp Number</p>
+                  <p className="text-xs text-(--text-muted)">
+                    Daily automated summaries will be delivered to this number · <strong className="text-emerald-600 font-bold">100% FREE (0 Wallet Points Charged)</strong>
+                  </p>
+                </div>
+              </div>
+              {editingPrincipalPhone ? (
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    savePrincipalSettings({ ...principalSummary, phone: principalPhoneInput }, true);
+                  }}
+                  className="flex flex-wrap items-center gap-2"
+                >
+                  <input
+                    type="tel"
+                    className="input h-9 w-48 text-sm"
+                    placeholder="e.g. 9876543210"
+                    value={principalPhoneInput}
+                    onChange={e => setPrincipalPhoneInput(e.target.value)}
+                    disabled={savingPrincipal}
+                    required
+                  />
+                  <button
+                    type="submit"
+                    disabled={savingPrincipal}
+                    className="px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+                  >
+                    {savingPrincipal && <Loader2 size={13} className="animate-spin" />}
+                    Save
+                  </button>
+                  <button
+                    type="button"
+                    disabled={savingPrincipal}
+                    onClick={() => {
+                      setPrincipalPhoneInput(principalSummary.phone || "");
+                      setEditingPrincipalPhone(false);
+                    }}
+                    className="px-3 py-2 rounded-lg border border-(--border) text-xs font-medium text-(--text-muted) cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                </form>
+              ) : (
+                <div className="flex items-center gap-3">
+                  <span className="px-3.5 py-2 rounded-xl bg-(--bg) border border-(--border) text-sm font-semibold text-(--text) tabular-nums">
+                    {principalSummary.phone || "Not Set"}
+                  </span>
+                  {editable && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPrincipalPhoneInput(principalSummary.phone || "");
+                        setEditingPrincipalPhone(true);
+                      }}
+                      className="px-3.5 py-2 rounded-lg border border-(--border) hover:bg-(--bg) text-xs font-semibold text-(--text) flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <Pencil size={13} /> Edit
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {principalTemplates.map(t => {
+                const isAtt = t.key === "principal_attendance_summary";
+                const toggleKey = isAtt ? "attendance" : "fee";
+                const isOn = isAtt ? principalSummary.attendanceEnabled : principalSummary.feeEnabled;
+                const isToggling = savingPrincipal && savingPrincipalKey === toggleKey;
+                return (
+                  <div key={t.key} className="bg-(--bg-card) border border-(--border) rounded-2xl p-4 sm:p-5 flex flex-col justify-between gap-3">
+                    <div className="space-y-3">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[11px] font-semibold px-2.5 py-1 rounded-md bg-emerald-500/10 text-emerald-700 border border-emerald-500/20 flex items-center gap-1.5">
+                          <Clock size={12} /> {t.scheduleLabel}
+                        </span>
+                        <div className="flex items-center gap-2">
+                          {isToggling && <Loader2 size={14} className="animate-spin text-emerald-600" />}
+                          <button
+                            type="button"
+                            role="switch"
+                            aria-checked={isOn}
+                            disabled={!editable || savingPrincipal}
+                            onClick={() =>
+                              savePrincipalSettings(
+                                {
+                                  ...principalSummary,
+                                  ...(isAtt ? { attendanceEnabled: !isOn } : { feeEnabled: !isOn }),
+                                },
+                                false,
+                                toggleKey
+                              )
+                            }
+                            className={`relative w-9 h-5 p-0 border-0 rounded-full transition-colors shrink-0 cursor-pointer disabled:opacity-50 ${
+                              isOn ? "bg-emerald-600" : "bg-gray-300 dark:bg-gray-700"
+                            }`}
+                            aria-label={`Toggle ${t.label}`}
+                          >
+                            <span
+                              className={`absolute top-0.5 w-4 h-4 rounded-full bg-white shadow transition-all ${
+                                isOn ? "left-[18px]" : "left-0.5"
+                              }`}
+                            />
+                          </button>
+                        </div>
+                      </div>
+                      <div className="flex items-center justify-between">
+                        <h3 className="font-semibold text-base text-(--text)">{t.label}</h3>
+                        <span className={`text-[11px] font-semibold ${isToggling ? "text-(--text-muted)" : isOn ? "text-emerald-600" : "text-red-600"}`}>
+                          {isToggling ? "Updating..." : isOn ? "Enabled" : "Disabled"}
+                        </span>
+                      </div>
+                      <p className="text-xs text-(--text-muted) bg-emerald-500/5 border border-emerald-500/15 rounded-xl p-3 whitespace-pre-line leading-relaxed">
+                        {renderFormatted(formatSample(t))}
+                      </p>
+                    </div>
+                    <div className="pt-1 flex items-center justify-between gap-2 flex-wrap">
+                      <span className="text-[11px] text-(--text-muted)">Auto-sends: Mon - Sat</span>
+                      <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-md bg-emerald-500/10 text-emerald-700 border border-emerald-500/20">
+                        FREE · 0 Points Charged
+                      </span>
+                    </div>
+                  </div>
+                );
+              })}
             </div>
           </div>
         )}

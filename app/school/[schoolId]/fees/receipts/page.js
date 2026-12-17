@@ -471,7 +471,8 @@ export default function FeeReceiptsPage() {
                 initialParams={{
                     schoolName: schoolUser?.schoolName || "School",
                 }}
-                sampleText={waReceipts[0] ? `*Payment Confirmed.*\nWe have received *Rs. ${waReceipts[0].paidAmount || waReceipts[0].amount || 0}* towards fees for *${waReceipts[0].studentName || "-"}* (Class ${`${getClassName(waReceipts[0].className)} ${getSectionName(waReceipts[0].className, waReceipts[0].section)}`.trim() || "-"}) at *${schoolUser?.schoolName || "-"}* on ${waReceipts[0].createdAt?.toDate ? formatDateSlash(waReceipts[0].createdAt.toDate()).replace(/\//g, "-") : new Date().toLocaleDateString("en-GB").replace(/\//g, "-")}.\nReceipt No: *${waReceipts[0].receiptNo || "-"}*.\nThank you.` : ""}
+                headerText="Payment Confirmed"
+                sampleText={waReceipts[0] ? `*Rs. ${waReceipts[0].paidAmount || waReceipts[0].amount || 0}* received towards the fees for *${waReceipts[0].studentName || "-"}* (Class ${`${getClassName(waReceipts[0].className)} ${getSectionName(waReceipts[0].className, waReceipts[0].section)}`.trim() || "-"}) at *${schoolUser?.schoolName || "-"}* on ${waReceipts[0].createdAt?.toDate ? formatDateSlash(waReceipts[0].createdAt.toDate()).replace(/\//g, "-") : new Date().toLocaleDateString("en-GB").replace(/\//g, "-")}.\nReceipt No: *${waReceipts[0].receiptNo || "-"}*.\nThank you.` : ""}
             />
         </RequirePermission>
     );

@@ -355,11 +355,12 @@ export default function ExamTermsPage() {
         targetType="school"
         initialParams={{
           examName: waTerm?.name || "-",
+          day: waTerm?.startDate ? new Date(waTerm.startDate).toLocaleDateString("en-US", { weekday: "long" }) : "-",
           startDate: waTerm?.startDate ? formatDate(new Date(waTerm.startDate)) : "-",
-          time: "-",
           schoolName: schoolUser?.schoolName || "-",
         }}
-        sampleText={`Exam Notice from *${schoolUser?.schoolName || "-"}*:\nThe *${waTerm?.name || "-"}* examinations for *Student* (Class -) begin on ${waTerm?.startDate ? formatDate(new Date(waTerm.startDate)) : "-"} at -.\nPlease ensure your ward reports timely.`}
+        headerText="Exam Notice"
+        sampleText={`The *${waTerm?.name || "-"}* examinations for *Student* (Class -) begin on *${waTerm?.startDate ? new Date(waTerm.startDate).toLocaleDateString("en-US", { weekday: "long" }) : "-"}, ${waTerm?.startDate ? formatDate(new Date(waTerm.startDate)) : "-"}*.\nPlease ensure your ward reports timely.\n*${schoolUser?.schoolName || "-"}*\nThank You.`}
       />
     </RequirePermission>
   );

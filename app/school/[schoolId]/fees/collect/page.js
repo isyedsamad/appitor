@@ -1310,7 +1310,8 @@ export default function FeeCollectionPage() {
           date: new Date().toLocaleDateString("en-GB").replace(/\//g, "-"),
           schoolName: schoolUser?.schoolName || "School",
         }}
-        sampleText={`*Payment Confirmed.*\nWe have received *Rs. ${savedReceipt?.paidAmount || 0}* towards fees for *${savedReceipt?.studentName || "-"}* (Class ${`${getClassName(savedReceipt?.className)} ${getSectionName(savedReceipt?.className, savedReceipt?.section)}`.trim() || "-"}) at *${schoolUser?.schoolName || "-"}* on ${new Date().toLocaleDateString("en-GB").replace(/\//g, "-")}.\nReceipt No: *${savedReceipt?.receiptNo || "-"}*.\nThank you.`}
+        headerText="Payment Confirmed"
+        sampleText={`*Rs. ${savedReceipt?.paidAmount || 0}* received towards the fees for *${savedReceipt?.studentName || "-"}* (Class ${`${getClassName(savedReceipt?.className)} ${getSectionName(savedReceipt?.className, savedReceipt?.section)}`.trim() || "-"}) at *${schoolUser?.schoolName || "-"}* on ${new Date().toLocaleDateString("en-GB").replace(/\//g, "-")}.\nReceipt No: *${savedReceipt?.receiptNo || "-"}*.\nThank you.`}
       />
     </RequirePermission>
   );

@@ -314,12 +314,12 @@ function HolidayCard({ holiday, onDelete }) {
   const waPreviewText = waConfig.isRange
     ? waConfig.includeReason
       ? waConfig.includeResume
-        ? `*Holiday Notice from ${waSchool}*\nPlease be informed that classes for *Student* (Class -) will remain closed from *${waFromDate} to ${waToDate}* on account of *${waReason}*. Regular classes will resume on ${waReopenDate}.\nThank you.`
+        ? `Classes for *Student* (Class -) will remain closed from *${waFromDate} to ${waToDate}* on account of *${waReason}*. Regular classes will resume on ${waReopenDate}.\n*${waSchool}*\nThank you.`
         : `*Holiday Notice from ${waSchool}*\nPlease be informed that classes for *Student* (Class -) will remain closed from *${waFromDate} to ${waToDate}* on account of *${waReason}*.\nThank you.`
       : `*Holiday Notice from ${waSchool}*\nPlease be informed that classes for *Student* (Class -) will remain closed from *${waFromDate} to ${waToDate}*.\nThank you.`
     : waConfig.includeReason
       ? waConfig.includeResume
-        ? `*Notice from ${waSchool}*:\nClasses for *Student* (Class -) will remain closed on *${waDay}, ${waFromDate}*, due to *${waReason}*. Regular classes will resume on *${waReopenDate}*.\nThank you.`
+        ? `The Classes for *Student* (Class -) will remain closed on *${waDay}, ${waFromDate}*, due to *${waReason}*. Regular classes will resume on *${waReopenDate}*.\n*${waSchool}*\nThank you.`
         : `*Holiday Notice from ${waSchool}*\nPlease be informed that classes for *Student* (Class -) will remain closed on *${waDay}, ${waFromDate}* on account of *${waReason}*.\nThank you.`
       : `*Holiday Notice from ${waSchool}*\nPlease be informed that classes for *Student* (Class -) will remain closed on *${waDay}, ${waFromDate}*.\nThank you.`;
   async function handleDelete() {
@@ -470,6 +470,7 @@ function HolidayCard({ holiday, onDelete }) {
             )}
           </div>
         }
+        headerText={waConfig.includeReason && waConfig.includeResume ? "Holiday Notice" : ""}
         sampleText={waPreviewText}
       />
     </div>

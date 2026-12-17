@@ -769,7 +769,8 @@ export default function ExamReportsPage() {
                         { score: `${r.percentage ?? 0}% (${r.overallGrade || "-"})` },
                     ])
                 )}
-                sampleText={`*Result Update*\nThe *${terms.find(t => t.id === filters.termId)?.name || "-"}* report card for *${reports[0]?.name || "-"}* (Class ${`${classData?.find(c => c.id === filters.classId)?.name || filters.classId || ""} ${classData?.find(c => c.id === filters.classId)?.sections?.find(s => s.id === filters.sectionId)?.name || filters.sectionId || ""}`.trim() || "-"}) has been published by *${schoolUser?.schoolName || "-"}*.\nOverall Score: *${reports[0] ? `${reports[0].percentage ?? 0}% (${reports[0].overallGrade || "-"})` : "-"}*.\nCheck the App for subject-wise marks.`}
+                headerText="Exam Result"
+                sampleText={`The *${terms.find(t => t.id === filters.termId)?.name || "-"}* report card for *${reports[0]?.name || "-"}* (Class ${`${classData?.find(c => c.id === filters.classId)?.name || filters.classId || ""} ${classData?.find(c => c.id === filters.classId)?.sections?.find(s => s.id === filters.sectionId)?.name || filters.sectionId || ""}`.trim() || "-"}) has been published by *${schoolUser?.schoolName || "-"}*.\n*Overall Score: ${reports[0] ? `${reports[0].percentage ?? 0}% (${reports[0].overallGrade || "-"})` : "-"}*.\nCheck the App for subject-wise marks.\nThank You.`}
             />
         </RequirePermission>
     );

@@ -521,7 +521,8 @@ export default function ExamSetupPage() {
           subjects: waSubjectsText,
           schoolName: schoolUser?.schoolName || "-",
         }}
-        sampleText={`*Exam Schedule from ${schoolUser?.schoolName || "-"}*\nThe *${term?.name || "-"}* timetable for *Student* (Class ${waClassSection}) is out: *${waSubjectsText}*.\nPlease ensure your ward prepares accordingly.`}
+        headerText="Exam Timetable"
+        sampleText={`The *${term?.name || "-"}* timetable for *Student* (Class ${waClassSection}) is out:\n*${waSubjectsText}*.\nPlease ensure your ward prepares accordingly.\n*${schoolUser?.schoolName || "-"}*\nThank you.`}
       />
     </RequirePermission>
   );

@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { adminDb } from "@/lib/firebaseAdmin";
 import { verifyUser } from "@/lib/verifyUser";
-import { DEFAULT_TRIGGERS } from "@/lib/school/whatsapp/whatsappService";
+import { DEFAULT_TRIGGERS, PRINCIPAL_SUMMARY_TEMPLATES } from "@/lib/school/whatsapp/whatsappService";
 
 export async function GET(req) {
   try {
@@ -25,6 +25,12 @@ export async function GET(req) {
       whatsappPoints: Number(branchSnap.data()?.whatsappPoints || 0),
       totalStudents: Number(dashSnap.data()?.studentCount || 0),
       templates: DEFAULT_TRIGGERS,
+      principalTemplates: PRINCIPAL_SUMMARY_TEMPLATES,
+      principalSummary: branchSnap.data()?.principalSummary || {
+        phone: "",
+        attendanceEnabled: false,
+        feeEnabled: false,
+      },
       logs: logsSnap.docs.map(d => ({ id: d.id, ...d.data() })),
       walletLogs: walletSnap.docs.map(d => ({ id: d.id, ...d.data() })),
     });

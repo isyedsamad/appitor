@@ -140,7 +140,7 @@ export async function POST(req) {
       idempotencyKey,
       buildParams: (item) => {
         const custom = perStudentParams[item.id] || {};
-        const dateVal = custom.date || params.date || new Date().toLocaleDateString("en-GB").replace(/\//g, "-");
+        const dateVal = custom.date || params.date || params.startDate || new Date().toLocaleDateString("en-GB").replace(/\//g, "-");
         const merged = {
           studentName: item.name || "Student",
           classSection: resolveClassSection(item.className, item.section),

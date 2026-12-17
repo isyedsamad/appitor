@@ -645,7 +645,7 @@ export default function ViewStudentAttendancePage() {
                       min="1"
                       max="100"
                       placeholder="All (e.g. 75)"
-                      className="input h-9 w-36 text-xs"
+                      className="input h-9 w-36 text-sm font-medium"
                       value={sessionFilterBelow}
                       onChange={e => setSessionFilterBelow(e.target.value)}
                     />

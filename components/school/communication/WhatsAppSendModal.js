@@ -20,6 +20,7 @@ export default function WhatsAppSendModal({
   initialParams = {},
   perStudentParams = {},
   paramFields = [],
+  headerText = "",
   sampleText = "",
   extraSection = null,
   manualCheck = false,
@@ -243,6 +244,9 @@ export default function WhatsAppSendModal({
           {sampleText && (
             <div className="p-3.5 rounded-xl bg-emerald-500/5 border border-emerald-500/20 space-y-1">
               <p className="text-[11px] font-semibold uppercase tracking-wider text-emerald-700">Message Preview</p>
+              {headerText && (
+                <p className="text-[13px] font-bold text-(--text)">{headerText}</p>
+              )}
               <p className="text-xs text-(--text) whitespace-pre-line leading-relaxed">{renderPreview()}</p>
             </div>
           )}
