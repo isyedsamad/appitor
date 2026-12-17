@@ -1,4 +1,6 @@
 import { NextResponse } from "next/server";
+import crypto from "crypto";
+import { FieldValue } from "firebase-admin/firestore";
 import { adminDb } from "@/lib/firebaseAdmin";
 import { verifyUser } from "@/lib/verifyUser";
 import {
@@ -127,6 +129,38 @@ export async function POST(req) {
       });
     }
 
+    if (triggerKey === "fee_paid" && recipients.length > 0) {
+      await Promise.all(
+        recipients.map(async r => {
+          const existingCode = r.itemParams?.publicCode || params.publicCode;
+          if (existingCode) {
+            r.publicCode = existingCode;
+            return;
+          }
+          const payId = r.itemParams?.paymentId || params.paymentId;
+          if (!payId) return;
+          const payRef = branchRef.collection("fees").doc("payments").collection("items").doc(payId);
+          const paySnap = await payRef.get();
+          if (!paySnap.exists) return;
+          let code = paySnap.data()?.publicCode;
+          if (!code) {
+            code = crypto.randomBytes(7).toString("base64url");
+            const batch = adminDb.batch();
+            batch.update(payRef, { publicCode: code });
+            batch.set(adminDb.collection("public_receipts").doc(code), {
+              schoolId: user.schoolId,
+              branchId: branch,
+              paymentId: payId,
+              receiptNo: paySnap.data()?.receiptNo || r.itemParams?.receiptNo || params.receiptNo || "",
+              createdAt: FieldValue.serverTimestamp(),
+            });
+            await batch.commit();
+          }
+          r.publicCode = code;
+        })
+      );
+    }
+
     const paramOrder = triggerDef.params || [];
     const schoolName = schoolSnap.data()?.name || "School";
     const result = await dispatchWhatsAppCampaign({
@@ -138,6 +172,12 @@ export async function POST(req) {
       languageCode: triggerDef.languageCode || "en",
       recipients,
       idempotencyKey,
+      buildButtonParams: (item) => {
+        if (triggerKey === "fee_paid" && item.publicCode) {
+          return [item.publicCode];
+        }
+        return [];
+      },
       buildParams: (item) => {
         const custom = perStudentParams[item.id] || {};
         const dateVal = custom.date || params.date || params.startDate || new Date().toLocaleDateString("en-GB").replace(/\//g, "-");

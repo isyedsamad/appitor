@@ -378,10 +378,11 @@ export default function EmployeeMessagingPage() {
           message: String(waTarget?.body || "-").replace(/\s+/g, " ").trim(),
         }}
         paramFields={[
-          { key: "title", label: "Subject", index: 4 },
-          { key: "message", label: "Message", index: 5 },
+          { key: "title", label: "Subject", index: 3 },
+          { key: "message", label: "Message", index: 4 },
         ]}
-        sampleText={`*Notice from ${schoolUser?.schoolName || "-"}*\nDear Parent, regarding *${waTarget?.name || "-"}* (Class -), please note the update on *{{4}}*: {{5}}.\nPlease contact the school for any queries.`}
+        headerText="School Notice"
+        sampleText={`Dear Parent,\nRegarding *${waTarget?.name || "-"}* (Class -), please note the update on -\n*{{3}}*: {{4}}.\nThank you.`}
       />
     </RequirePermission>
   );

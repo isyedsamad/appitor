@@ -198,8 +198,8 @@ export default function WhatsAppHubPage() {
             </div>
             <div>
               <h1 className="text-lg font-semibold text-(--text)">WhatsApp Connect</h1>
-              <p className="text-xs text-(--text-muted)">
-                Choose an alert type to jump to its dedicated page or send a quick broadcast
+              <p className="text-xs font-medium text-(--text-muted)">
+                Choose an alert type or send a quick broadcast
               </p>
             </div>
           </div>
@@ -229,16 +229,16 @@ export default function WhatsAppHubPage() {
             <Send size={15} /> Message Types
           </button>
           <button
-            onClick={() => setTab("logs")}
-            className={`px-4 py-2 rounded-lg text-sm font-medium flex items-center gap-2 transition ${tab === "logs" ? "bg-emerald-600 text-white" : "bg-(--bg-card) border border-(--border) text-(--text)"}`}
-          >
-            <History size={15} /> Logs &amp; Wallet
-          </button>
-          <button
             onClick={() => setTab("principal")}
             className={`px-4 py-2 rounded-lg text-sm font-medium flex items-center gap-2 transition ${tab === "principal" ? "bg-emerald-600 text-white" : "bg-(--bg-card) border border-(--border) text-(--text)"}`}
           >
             <BellRing size={15} /> Principal Summary
+          </button>
+          <button
+            onClick={() => setTab("logs")}
+            className={`px-4 py-2 rounded-lg text-sm font-medium flex items-center gap-2 transition ${tab === "logs" ? "bg-emerald-600 text-white" : "bg-(--bg-card) border border-(--border) text-(--text)"}`}
+          >
+            <History size={15} /> Logs &amp; Wallet
           </button>
         </div>
 
@@ -253,14 +253,19 @@ export default function WhatsAppHubPage() {
                     </span>
                   </div>
                   <h3 className="font-semibold text-base text-(--text)">{t.label}</h3>
-                  <div className="text-xs text-(--text-muted) bg-emerald-500/5 border border-emerald-500/15 rounded-xl p-3 whitespace-pre-line leading-relaxed">
+                  <div className="text-xs text-(--text) bg-emerald-500/5 border border-emerald-500/15 rounded-xl p-3 whitespace-pre-line leading-relaxed">
                     {t.headerText && (
                       <p className="font-bold text-(--text) text-[13px] mb-1">{t.headerText}</p>
                     )}
                     {renderFormatted(formatSample(t))}
+                    {/* {t.buttonText && (
+                      <div className="mt-2.5 pt-2 border-t border-emerald-500/20 text-center font-semibold text-emerald-700">
+                        {t.buttonText}
+                      </div>
+                    )} */}
                   </div>
                 </div>
-                <div className="pt-1">
+                <div>
                   {t.targetPage ? (
                     <Link
                       href={`/school/${schoolUser?.schoolId}/${t.targetPage}`}
@@ -354,8 +359,8 @@ export default function WhatsAppHubPage() {
                 </div>
                 <div>
                   <p className="text-sm font-semibold text-(--text)">Principal WhatsApp Number</p>
-                  <p className="text-xs text-(--text-muted)">
-                    Daily automated summaries will be delivered to this number · <strong className="text-emerald-600 font-bold">100% FREE (0 Wallet Points Charged)</strong>
+                  <p className="text-xs text-(--text-muted) font-medium">
+                    Daily Automated Summaries · <strong className="text-emerald-600 font-bold">100% FREE (0 Wallet Points Charged)</strong>
                   </p>
                 </div>
               </div>
@@ -369,7 +374,7 @@ export default function WhatsAppHubPage() {
                 >
                   <input
                     type="tel"
-                    className="input h-9 w-48 text-sm"
+                    className="input h-9 w-48 text-sm font-medium"
                     placeholder="e.g. 9876543210"
                     value={principalPhoneInput}
                     onChange={e => setPrincipalPhoneInput(e.target.value)}
@@ -447,15 +452,13 @@ export default function WhatsAppHubPage() {
                                 toggleKey
                               )
                             }
-                            className={`relative w-9 h-5 p-0 border-0 rounded-full transition-colors shrink-0 cursor-pointer disabled:opacity-50 ${
-                              isOn ? "bg-emerald-600" : "bg-gray-300 dark:bg-gray-700"
-                            }`}
+                            className={`relative w-9 h-5 p-0 border-0 rounded-full transition-colors shrink-0 cursor-pointer disabled:opacity-50 ${isOn ? "bg-emerald-600" : "bg-gray-300 dark:bg-gray-700"
+                              }`}
                             aria-label={`Toggle ${t.label}`}
                           >
                             <span
-                              className={`absolute top-0.5 w-4 h-4 rounded-full bg-white shadow transition-all ${
-                                isOn ? "left-[18px]" : "left-0.5"
-                              }`}
+                              className={`absolute top-0.5 w-4 h-4 rounded-full bg-white shadow transition-all ${isOn ? "left-[18px]" : "left-0.5"
+                                }`}
                             />
                           </button>
                         </div>
@@ -466,12 +469,15 @@ export default function WhatsAppHubPage() {
                           {isToggling ? "Updating..." : isOn ? "Enabled" : "Disabled"}
                         </span>
                       </div>
-                      <p className="text-xs text-(--text-muted) bg-emerald-500/5 border border-emerald-500/15 rounded-xl p-3 whitespace-pre-line leading-relaxed">
+                      <div className="text-xs text-(--text) bg-emerald-500/5 border border-emerald-500/15 rounded-xl p-3 whitespace-pre-line leading-relaxed">
+                        {t.headerText && (
+                          <p className="font-bold text-(--text) text-[13px] mb-1">{t.headerText}</p>
+                        )}
                         {renderFormatted(formatSample(t))}
-                      </p>
+                      </div>
                     </div>
                     <div className="pt-1 flex items-center justify-between gap-2 flex-wrap">
-                      <span className="text-[11px] text-(--text-muted)">Auto-sends: Mon - Sat</span>
+                      <span className="text-[11px] font-medium text-(--text-muted)">Auto-sends: Mon - Sat</span>
                       <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-md bg-emerald-500/10 text-emerald-700 border border-emerald-500/20">
                         FREE · 0 Points Charged
                       </span>
@@ -563,6 +569,9 @@ export default function WhatsAppHubPage() {
               })}
               <div className="p-3.5 rounded-xl bg-emerald-500/5 border border-emerald-500/20 space-y-1">
                 <p className="text-[11px] font-semibold uppercase tracking-wider text-emerald-700">Message Preview</p>
+                {quickSendTemplate.headerText && (
+                  <p className="text-[13px] font-bold text-(--text)">{quickSendTemplate.headerText}</p>
+                )}
                 <p className="text-xs text-(--text) whitespace-pre-line leading-relaxed">{renderFormatted(formatSample(quickSendTemplate))}</p>
               </div>
               <div className="flex justify-end gap-2">

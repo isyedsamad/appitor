@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import crypto from "crypto";
 import { adminDb } from "@/lib/firebaseAdmin";
 import { verifyUser } from "@/lib/verifyUser";
 import { FieldValue, Timestamp } from "firebase-admin/firestore";
@@ -43,6 +44,7 @@ export async function POST(req) {
 
     const branchCode = branchInfo.branchCode || branchInfo.appitorCode || "BRN";
     let receiptNo = "";
+    let publicCode = crypto.randomBytes(7).toString("base64url");
     let isDuplicate = false;
 
     const schoolRef = adminDb.collection("schools").doc(user.schoolId);
@@ -108,6 +110,7 @@ export async function POST(req) {
 
       if (existingPaymentSnap?.exists) {
         receiptNo = existingPaymentSnap.data().receiptNo;
+        publicCode = existingPaymentSnap.data().publicCode || "";
         isDuplicate = true;
         return;
       }
@@ -320,6 +323,7 @@ export async function POST(req) {
 
       tx.set(paymentRef, {
         receiptNo,
+        publicCode,
         studentId,
         appId,
         studentName,
@@ -339,9 +343,23 @@ export async function POST(req) {
         paymentMode: payType,
         createdAt: nowServer,
       });
+
+      tx.set(adminDb.collection("public_receipts").doc(publicCode), {
+        schoolId: user.schoolId,
+        branchId: branch,
+        paymentId: paymentRef.id,
+        receiptNo,
+        createdAt: nowServer,
+      });
     });
 
-    return NextResponse.json({ success: true, receiptNo, duplicate: isDuplicate });
+    return NextResponse.json({
+      success: true,
+      receiptNo,
+      paymentId: paymentRef.id,
+      publicCode,
+      duplicate: isDuplicate,
+    });
   } catch (err) {
     console.error("Fee collect transaction error:", err);
     return NextResponse.json({ message: err.message || "Failed to collect fee" }, { status: 500 });

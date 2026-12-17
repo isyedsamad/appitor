@@ -686,6 +686,7 @@ export default function StudentProfilePage() {
                       setWaConfig({
                         triggerKey: "attendance_shortage",
                         title: "Send Low Attendance Alert",
+                        headerText: "Attendance Alert",
                         initialParams: {
                           studentName: student.name || "-",
                           classSection: clsSec,
@@ -693,7 +694,7 @@ export default function StudentProfilePage() {
                           attendancePercent: `${pct}%`,
                           schoolName: schoolUser?.schoolName || "-",
                         },
-                        sampleText: `*Attendance Alert*\nDear Parent, the attendance for *${student.name || "-"}* (Class ${clsSec}) for *${periodLabel}* is currently *${pct}%*.\nWhich is below the required minimum.\nKindly ensure regular attendance.\nThank you.`,
+                        sampleText: `Dear Parent,\nThe attendance for *${student.name || "-"}* (Class ${clsSec}) for *${periodLabel}* is currently *${pct}%*.\nKindly ensure regular attendance.\nThank you.`,
                       });
                     }}
                     className="h-10 px-4 rounded-lg text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs flex items-center justify-center gap-1.5 transition cursor-pointer"
@@ -943,7 +944,8 @@ export default function StudentProfilePage() {
                                         setWaConfig({
                                           triggerKey: "fee_paid",
                                           title: "Send Payment Confirmation on WhatsApp",
-                                          headerText: "Payment Confirmed",
+                                          headerText: "Payment Received",
+                                          buttonText: "View Receipt",
                                           initialParams: {
                                             amount: String(paidAmt),
                                             studentName: student.name || "-",
@@ -951,8 +953,10 @@ export default function StudentProfilePage() {
                                             schoolName: school,
                                             date: pDate,
                                             receiptNo: rcptNo,
+                                            paymentId: pObj?.id || "",
+                                            publicCode: pObj?.publicCode || "",
                                           },
-                                          sampleText: `*Rs. ${paidAmt}* received towards the fees for *${student.name || "-"}* (Class ${clsSec}) at *${school}* on ${pDate}.\nReceipt No: *${rcptNo}*.\nThank you.`,
+                                          sampleText: `Dear Parent,\n*Rs. ${paidAmt}* received as fees for *${student.name || "-"}* (Class ${clsSec}) on *${pDate}*.\nReceipt No: *${rcptNo}*.\n*${school}*\nThank you.`,
                                         });
                                       }}
                                       className="px-2.5 py-1.5 rounded-lg bg-emerald-500/15 text-emerald-700 border border-emerald-600/30 hover:bg-emerald-600 hover:text-white text-xs font-semibold flex items-center gap-1 transition cursor-pointer"
@@ -1126,7 +1130,8 @@ export default function StudentProfilePage() {
         studentIds={uid ? [uid] : []}
         initialParams={waConfig?.initialParams || {}}
         paramFields={waConfig?.paramFields || []}
-        headerText={waConfig?.isFeeDue ? (waIncludeAmount ? "Fee Due Reminder" : "") : (waConfig?.headerText || "")}
+        headerText={waConfig?.isFeeDue ? "Fee Due Reminder" : (waConfig?.headerText || "")}
+        buttonText={waConfig?.buttonText || ""}
         extraSection={
           waConfig?.isFeeDue ? (
             <div
@@ -1154,7 +1159,7 @@ export default function StudentProfilePage() {
           waConfig?.isFeeDue
             ? waIncludeAmount
               ? `Dear Parent,\nTuition Fee of *Rs. ${waConfig.initialParams?.amount ?? 0}* for *${waConfig.initialParams?.studentName || "-"}* (Class ${waConfig.initialParams?.classSection || "-"}) for *${waConfig.initialParams?.period || "-"}* is due at *${waConfig.initialParams?.schoolName || "-"}*.\nKindly clear the dues on time to avoid late charges.\nThank You.`
-              : `Dear Parent,\nThis is a gentle reminder that the *School Fee* for *${waConfig.initialParams?.studentName || "-"}* (Class ${waConfig.initialParams?.classSection || "-"}) for *${waConfig.initialParams?.period || "-"}* is currently pending at *${waConfig.initialParams?.schoolName || "-"}*.\nKindly clear the dues at your earliest convenience.\nThank You.`
+              : `Dear Parent,\nThis is a gentle reminder that the *School Fee* for *${waConfig.initialParams?.studentName || "-"}* (Class ${waConfig.initialParams?.classSection || "-"}) for *${waConfig.initialParams?.period || "-"}* is currently pending at *${waConfig.initialParams?.schoolName || "-"}*.\nKindly clear the dues at your earliest convenience.\nThank you.`
             : waConfig?.sampleText || ""
         }
       />

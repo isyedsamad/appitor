@@ -545,10 +545,11 @@ export default function ClassNoticePage() {
           message: String(waNotice?.description || "-").replace(/\s+/g, " ").trim(),
         }}
         paramFields={[
-          { key: "title", label: "Notice Title", index: 4 },
-          { key: "message", label: "Notice Message", index: 5 },
+          { key: "title", label: "Notice Title", index: 3 },
+          { key: "message", label: "Notice Message", index: 4 },
         ]}
-        sampleText={`*Notice from ${schoolUser?.schoolName || "-"}*\nDear Parent, regarding *Student* (Class ${`${classData?.find(c => c.id === waNotice?.classId)?.name || ""} ${classData?.find(c => c.id === waNotice?.classId)?.sections?.find(s => s.id === waNotice?.sectionId)?.name || ""}`.trim() || "-"}), please note the update on *{{4}}*: {{5}}.\nPlease contact the school for any queries.`}
+        headerText="School Notice"
+        sampleText={`Dear Parent,\nRegarding *Student* (Class ${`${classData?.find(c => c.id === waNotice?.classId)?.name || ""} ${classData?.find(c => c.id === waNotice?.classId)?.sections?.find(s => s.id === waNotice?.sectionId)?.name || ""}`.trim() || "-"}), please note the update on -\n*{{3}}*: {{4}}.\nThank you.`}
       />
     </RequirePermission>
   );

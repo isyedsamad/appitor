@@ -535,11 +535,11 @@ export default function FeeDuesPage() {
             </div>
           </div>
         }
-        headerText={waIncludeAmount ? "Fee Due Reminder" : ""}
+        headerText="Fee Due Reminder"
         sampleText={
           waIncludeAmount
             ? `Dear Parent,\nTuition Fee of *Rs. ${waFirstDue?.due ?? 0}* for *${waFirstDue?.studentName || "-"}* (Class ${waClassSection}) for *${periodLabel}* is due at *${schoolUser?.schoolName || "-"}*.\nKindly clear the dues on time to avoid late charges.\nThank You.`
-            : `Dear Parent,\nThis is a gentle reminder that the *School Fee* for *${waFirstDue?.studentName || "-"}* (Class ${waClassSection}) for *${periodLabel}* is currently pending at *${schoolUser?.schoolName || "-"}*.\nKindly clear the dues at your earliest convenience.\nThank You.`
+            : `Dear Parent,\nThis is a gentle reminder that the *School Fee* for *${waFirstDue?.studentName || "-"}* (Class ${waClassSection}) for *${periodLabel}* is currently pending at *${schoolUser?.schoolName || "-"}*.\nKindly clear the dues at your earliest convenience.\nThank you.`
         }
       />
     </RequirePermission>

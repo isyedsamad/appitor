@@ -354,7 +354,8 @@ export default function AbsenteeAlertsPage() {
           day: dayName,
           schoolName: schoolUser?.schoolName || "School",
         }}
-        sampleText={`Dear Parent,\nYour ward *${previewName}* (Class ${previewClass}) has been marked *ABSENT* today, *${formattedDate}, ${dayName}*, at *${schoolUser?.schoolName || "School"}*.\nPlease contact the school office for any queries.`}
+        headerText="Absent Today Alert"
+        sampleText={`Dear Parent,\nYour ward *${previewName}* (Class ${previewClass}) has been marked *ABSENT* on *${dayName}, ${formattedDate}*.\n*${schoolUser?.schoolName || "School"}*\nThank you.`}
       />
     </RequirePermission>
   );

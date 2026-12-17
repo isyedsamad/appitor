@@ -877,7 +877,8 @@ export default function ViewStudentAttendancePage() {
           day: absentDayName,
           schoolName: schoolUser?.schoolName || "School",
         }}
-        sampleText={`Dear Parent,\nYour ward *${absentPreviewName}* (Class ${absentPreviewClass}) has been marked *ABSENT* today, *${formattedAbsentDate}, ${absentDayName}*, at *${schoolUser?.schoolName || "School"}*.\nPlease contact the school office for any queries.`}
+        headerText="Absent Today Alert"
+        sampleText={`Dear Parent,\nYour ward *${absentPreviewName}* (Class ${absentPreviewClass}) has been marked *ABSENT* on *${absentDayName}, ${formattedAbsentDate}*.\n*${schoolUser?.schoolName || "School"}*\nThank you.`}
       />
       <WhatsAppSendModal
         open={showLowWaModal}
@@ -928,7 +929,8 @@ export default function ViewStudentAttendancePage() {
             </div>
           </div>
         }
-        sampleText={`*Attendance Alert*\nDear Parent, the attendance for *${lowAttendanceStudents[0]?.name || "-"}* (Class ${absentPreviewClass}) for *${mode === "month" ? monthLabel : `Session ${sessionId}`}* is currently *${lowAttendanceStudents[0] ? `${lowAttendanceStudents[0].percent}%` : "-"}*.\nWhich is below the required minimum.\nKindly ensure regular attendance.\nThank you.`}
+        headerText="Attendance Alert"
+        sampleText={`Dear Parent,\nThe attendance for *${lowAttendanceStudents[0]?.name || "-"}* (Class ${absentPreviewClass}) for *${mode === "month" ? monthLabel : `Session ${sessionId}`}* is currently *${lowAttendanceStudents[0] ? `${lowAttendanceStudents[0].percent}%` : "-"}*.\nKindly ensure regular attendance.\nThank you.`}
       />
     </RequirePermission>
   );

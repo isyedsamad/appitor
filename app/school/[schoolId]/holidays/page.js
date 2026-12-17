@@ -315,13 +315,13 @@ function HolidayCard({ holiday, onDelete }) {
     ? waConfig.includeReason
       ? waConfig.includeResume
         ? `Classes for *Student* (Class -) will remain closed from *${waFromDate} to ${waToDate}* on account of *${waReason}*. Regular classes will resume on ${waReopenDate}.\n*${waSchool}*\nThank you.`
-        : `*Holiday Notice from ${waSchool}*\nPlease be informed that classes for *Student* (Class -) will remain closed from *${waFromDate} to ${waToDate}* on account of *${waReason}*.\nThank you.`
-      : `*Holiday Notice from ${waSchool}*\nPlease be informed that classes for *Student* (Class -) will remain closed from *${waFromDate} to ${waToDate}*.\nThank you.`
+        : `Please be informed that classes for *Student* (Class -) will remain closed from *${waFromDate} to ${waToDate}* on account of *${waReason}*.\n*${waSchool}*\nThank you.`
+      : `Please be informed that classes for *Student* (Class -) will remain closed from *${waFromDate} to ${waToDate}*.\n*${waSchool}*\nThank you.`
     : waConfig.includeReason
       ? waConfig.includeResume
         ? `The Classes for *Student* (Class -) will remain closed on *${waDay}, ${waFromDate}*, due to *${waReason}*. Regular classes will resume on *${waReopenDate}*.\n*${waSchool}*\nThank you.`
-        : `*Holiday Notice from ${waSchool}*\nPlease be informed that classes for *Student* (Class -) will remain closed on *${waDay}, ${waFromDate}* on account of *${waReason}*.\nThank you.`
-      : `*Holiday Notice from ${waSchool}*\nPlease be informed that classes for *Student* (Class -) will remain closed on *${waDay}, ${waFromDate}*.\nThank you.`;
+        : `Please be informed that classes for *Student* (Class -) will remain closed on *${waDay}, ${waFromDate}* on account of *${waReason}*.\n*${waSchool}*\nThank you.`
+      : `Please be informed that classes for *Student* (Class -) will remain closed on *${waDay}, ${waFromDate}*.\n*${waSchool}*\nThank you.`;
   async function handleDelete() {
     const ok = confirm("Delete this holiday?");
     if (!ok) return;
@@ -470,7 +470,7 @@ function HolidayCard({ holiday, onDelete }) {
             )}
           </div>
         }
-        headerText={waConfig.includeReason && waConfig.includeResume ? "Holiday Notice" : ""}
+        headerText="Holiday Notice"
         sampleText={waPreviewText}
       />
     </div>

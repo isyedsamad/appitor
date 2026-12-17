@@ -371,6 +371,8 @@ export default function FeeCollectionPage() {
       });
       setSavedReceipt({
         receiptNo: res.data.receiptNo,
+        paymentId: res.data.paymentId,
+        publicCode: res.data.publicCode,
         paidAmount: Number(payment.paidAmount),
         netPayable,
         discountAmount,
@@ -1310,11 +1312,14 @@ export default function FeeCollectionPage() {
           studentName: savedReceipt?.studentName || "",
           amount: String(savedReceipt?.paidAmount || 0),
           receiptNo: savedReceipt?.receiptNo || "",
+          paymentId: savedReceipt?.paymentId || "",
+          publicCode: savedReceipt?.publicCode || "",
           date: new Date().toLocaleDateString("en-GB").replace(/\//g, "-"),
           schoolName: schoolUser?.schoolName || "School",
         }}
-        headerText="Payment Confirmed"
-        sampleText={`*Rs. ${savedReceipt?.paidAmount || 0}* received towards the fees for *${savedReceipt?.studentName || "-"}* (Class ${`${getClassName(savedReceipt?.className)} ${getSectionName(savedReceipt?.className, savedReceipt?.section)}`.trim() || "-"}) at *${schoolUser?.schoolName || "-"}* on ${new Date().toLocaleDateString("en-GB").replace(/\//g, "-")}.\nReceipt No: *${savedReceipt?.receiptNo || "-"}*.\nThank you.`}
+        headerText="Payment Received"
+        buttonText="View Receipt"
+        sampleText={`Dear Parent,\n*Rs. ${savedReceipt?.paidAmount || 0}* received as fees for *${savedReceipt?.studentName || "-"}* (Class ${`${getClassName(savedReceipt?.className)} ${getSectionName(savedReceipt?.className, savedReceipt?.section)}`.trim() || "-"}) on *${new Date().toLocaleDateString("en-GB").replace(/\//g, "-")}*.\nReceipt No: *${savedReceipt?.receiptNo || "-"}*.\n*${schoolUser?.schoolName || "-"}*\nThank you.`}
       />
     </RequirePermission>
   );
