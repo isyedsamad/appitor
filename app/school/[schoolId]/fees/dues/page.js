@@ -30,7 +30,7 @@ import RequirePermission from "@/components/school/RequirePermission";
 import { toast } from "react-toastify";
 import Link from "next/link";
 import secureAxios from "@/lib/secureAxios";
-import { resolveStudentMonthlyRows } from "@/lib/school/fees/feeResolver";
+import { resolveStudentMonthlyRows, resolveStudentOneTimeRows } from "@/lib/school/fees/feeResolver";
 import { buildMonthsForSession } from "@/lib/school/fees/monthUtil";
 import { formatDate, formatInputDate, toInputDate } from "@/lib/dateUtils";
 import WhatsAppSendModal from "@/components/school/communication/WhatsAppSendModal";
@@ -160,6 +160,23 @@ export default function FeeDuesPage() {
             };
           });
 
+          const oneTimeRows = resolveStudentOneTimeRows({
+            student: { id: student.uid, className: filters.class },
+            heads,
+            profile: profilesMap[student.uid] || null,
+            dues: duesArr,
+          });
+
+          const otherBreakdown = oneTimeRows.map(r => ({
+            key: r.periodKey,
+            label: r.headName,
+            shortLabel: r.headName,
+            total: Number(r.total || 0),
+            paid: Number(r.paid || 0),
+            due: Number(r.due || 0),
+            status: r.status,
+          }));
+
           const total = monthBreakdown.reduce((s, r) => s + r.total, 0);
           const paid = monthBreakdown.reduce((s, r) => s + r.paid, 0);
           const due = Math.max(0, total - paid);
@@ -176,6 +193,7 @@ export default function FeeDuesPage() {
             due,
             status,
             monthBreakdown,
+            otherBreakdown,
           };
         });
 
@@ -554,7 +572,7 @@ export default function FeeDuesPage() {
                     <th className="px-5 py-4 font-semibold text-(--text-muted)">Paid Amount</th>
                     <th className="px-5 py-4 font-semibold text-(--text-muted)">Due Balance</th>
                     {viewMode === "session" && (
-                      <th className="px-5 py-4 font-semibold text-(--text-muted)">Monthly Breakup (Apr - Current)</th>
+                      <th className="px-5 py-4 font-semibold text-(--text-muted)">Fee Breakup (Monthly &amp; Others)</th>
                     )}
                     {/* <th className="px-5 py-4 font-semibold text-(--text-muted)">Status</th> */}
                     <th className="text-right px-5 py-4 font-semibold text-(--text-muted)">Action</th>
@@ -588,22 +606,47 @@ export default function FeeDuesPage() {
                         <span className={d.due > 0 ? "text-red-500" : ""}>₹ {d.status == 'unassigned' ? '--' : d.due == 0 ? '--' : d.due}</span>
                       </td>
                       {viewMode === "session" && (
-                        <td className="px-5 py-3 whitespace-normal min-w-[260px]">
-                          <div className="flex flex-wrap gap-1.5">
-                            {(d.monthBreakdown || []).map(mb => (
-                              <span
-                                key={mb.key}
-                                title={`${mb.label}: Paid ₹${mb.paid} / Total ₹${mb.total}`}
-                                className={`px-2 py-0.5 rounded-sm text-[11px] font-semibold border ${mb.status === "paid"
-                                  ? "bg-emerald-500/10 text-emerald-700 border-emerald-500/20"
-                                  : mb.status === "unassigned"
-                                    ? "bg-(--bg) text-(--text-muted) border-(--border)"
-                                    : "bg-red-500/10 text-red-600 border-red-500/20"
-                                  }`}
-                              >
-                                {mb.shortLabel}: {mb.status === "paid" ? "Paid" : mb.status === "unassigned" ? "--" : `₹${mb.due}`}
-                              </span>
-                            ))}
+                        <td className="px-5 py-3 whitespace-normal min-w-[280px]">
+                          <div className="space-y-1.5">
+                            <div className="flex flex-wrap gap-1.5">
+                              {(d.monthBreakdown || []).map(mb => (
+                                <span
+                                  key={mb.key}
+                                  title={`${mb.label}: Paid ₹${mb.paid} / Total ₹${mb.total}`}
+                                  className={`px-2 py-0.5 rounded-sm text-[11px] font-semibold border ${mb.status === "paid"
+                                    ? "bg-emerald-500/10 text-emerald-700 border-emerald-500/20"
+                                    : mb.status === "partial"
+                                      ? "bg-amber-500/15 text-amber-700 border-amber-500/30"
+                                      : mb.status === "unassigned"
+                                        ? "bg-(--bg) text-(--text-muted) border-(--border)"
+                                        : "bg-red-500/10 text-red-600 border-red-500/20"
+                                    }`}
+                                >
+                                  {mb.shortLabel}: {mb.status === "paid" ? "Paid" : mb.status === "unassigned" ? "--" : `₹${mb.due}`}
+                                </span>
+                              ))}
+                            </div>
+                            {d.otherBreakdown?.length > 0 && (
+                              <div className="pt-1.5 border-t border-dashed border-(--border) flex flex-wrap items-center gap-1.5">
+                                <span className="text-[10px] font-semibold uppercase tracking-wide text-(--text-muted) mr-0.5">
+                                  Other:
+                                </span>
+                                {d.otherBreakdown.map(ob => (
+                                  <span
+                                    key={ob.key}
+                                    title={`${ob.label}: Paid ₹${ob.paid} / Total ₹${ob.total}`}
+                                    className={`px-2 py-0.5 rounded-sm text-[11px] font-semibold border ${ob.status === "paid"
+                                      ? "bg-emerald-500/10 text-emerald-700 border-emerald-500/20"
+                                      : ob.status === "partial"
+                                        ? "bg-amber-500/15 text-amber-700 border-amber-500/30"
+                                        : "bg-red-500/10 text-red-600 border-red-500/20"
+                                      }`}
+                                  >
+                                    {ob.shortLabel}: {ob.status === "paid" ? "Paid" : `₹${ob.due}`}
+                                  </span>
+                                ))}
+                              </div>
+                            )}
                           </div>
                         </td>
                       )}

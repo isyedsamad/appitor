@@ -19,9 +19,11 @@ import {
   User,
   X,
   Link2,
+  LayoutGrid,
 } from "lucide-react";
 import secureAxios from "@/lib/secureAxios";
 import { useSchool } from "@/context/SchoolContext";
+import ChatQuickTemplateModal from "@/components/school/communication/ChatQuickTemplateModal";
 import { toast } from "react-toastify";
 
 const SHOW_DEMO_CHATS = true;
@@ -66,6 +68,7 @@ export default function WhatsAppChatTab({ branch, editable = false, onUnreadClea
   const [loadingMessages, setLoadingMessages] = useState(false);
   const [replyText, setReplyText] = useState("");
   const [sending, setSending] = useState(false);
+  const [showTemplateModal, setShowTemplateModal] = useState(false);
   const containerRef = useRef(null);
   const messagesScrollRef = useRef(null);
 
@@ -535,6 +538,24 @@ export default function WhatsAppChatTab({ branch, editable = false, onUnreadClea
                       {sending ? <Loader2 size={14} className="animate-spin" /> : <Send size={14} />}
                       Send
                     </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (!selectedChat?.studentId && !selectedChat?.appId) {
+                          toast.info("This conversation is not linked to a student profile");
+                          return;
+                        }
+                        setShowTemplateModal(true);
+                      }}
+                      title={(selectedChat?.studentId || selectedChat?.appId) ? "Send Official WhatsApp Alert (Attendance, Fee, Receipt, Result)" : "Link student profile to send alerts"}
+                      className={`h-10 px-3.5 rounded-lg border text-xs font-semibold flex items-center gap-1.5 shrink-0 transition cursor-pointer ${(selectedChat?.studentId || selectedChat?.appId)
+                        ? "bg-(--primary) text-white hover:bg-(--primary)/80 hover:text-white"
+                        : "bg-(--bg) border-(--border) text-(--text-muted) opacity-60"
+                        }`}
+                    >
+                      <LayoutGrid size={14} />
+                      <span className="hidden sm:inline">Quick Alert</span>
+                    </button>
                   </form>
                 </>
               )}
@@ -542,6 +563,31 @@ export default function WhatsAppChatTab({ branch, editable = false, onUnreadClea
           </>
         )}
       </div>
+      <ChatQuickTemplateModal
+        open={showTemplateModal}
+        onClose={() => setShowTemplateModal(false)}
+        chat={selectedChat}
+        classLabel={activeClassLabel}
+        onTemplateSent={(msgText) => {
+          const newMsg = {
+            id: `tpl-${Date.now()}`,
+            direction: "out",
+            type: "template",
+            text: msgText,
+            sentBy: { name: schoolUser?.name || "Staff" },
+            createdAt: new Date().toISOString(),
+          };
+          setMessages(prev => [...prev, newMsg]);
+          setChats(prev =>
+            prev.map(c =>
+              c.phone === selectedChat?.phone
+                ? { ...c, lastMessage: msgText, lastDirection: "out", lastMessageAt: newMsg.createdAt, unreadCount: 0 }
+                : c
+            )
+          );
+          scrollToBottom();
+        }}
+      />
     </div>
   );
 }
