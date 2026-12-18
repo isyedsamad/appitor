@@ -78,7 +78,7 @@ export default function PublicReceiptPage() {
     return (
       <div className="min-h-screen bg-(--bg) flex items-center justify-center p-4">
         <div className="flex flex-col items-center gap-3 text-(--text-muted)">
-          <Loader2 size={28} className="animate-spin text-emerald-600" />
+          <Loader2 size={28} className="animate-spin text-(--primary)" />
           <p className="text-sm font-medium">Loading receipt...</p>
         </div>
       </div>
@@ -115,15 +115,15 @@ export default function PublicReceiptPage() {
   const classSection = `${student.className || ""} ${student.sectionName && student.sectionName !== "-" ? student.sectionName : ""}`.trim() || "-";
 
   return (
-    <div className="min-h-screen bg-emerald-100 dark:bg-emerald-950/40 flex items-center justify-center p-3 sm:p-4">
+    <div className="min-h-screen bg-emerald-100 dark:bg-emerald-950/40 flex items-center justify-center px-3 py-1.5 sm:p-4">
       <div className="w-full max-w-lg bg-(--bg-card) rounded-xl shadow-xl overflow-hidden">
-        <div className="px-4 pt-5.5 pb-4 sm:p-5 border-b border-emerald-500/20 bg-emerald-500/10 text-center space-y-1">
-          <BadgeCheck size={34} className="text-emerald-600 mx-auto" />
+        <div className="px-4 pt-5.5 pb-4 sm:p-5 border-b border-emerald-500/20 bg-emerald-500/10 text-center space-y-2">
+          <BadgeCheck size={34} className="text-emerald-600 mx-auto mb-1" />
           <h1 className="font-bold text-lg text-(--text) mb-0">Payment Receipt</h1>
-          <p className="text-xs font-semibold text-(--text) mb-0">
-            {school.name}{branchInfo.name ? ` · ${branchInfo.name}` : ""}
+          <p className="text-sm font-semibold text-(--text) mb-0">
+            {school.name}
           </p>
-          <p className="text-xs font-mono font-semibold text-emerald-700 break-all">{receipt.receiptNo}</p>
+          <p className="text-xs font-mono font-bold text-emerald-700 break-all">{receipt.receiptNo}</p>
         </div>
 
         <div className="p-4 sm:p-5 space-y-3 text-sm">
