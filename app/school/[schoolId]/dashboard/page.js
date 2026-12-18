@@ -28,13 +28,15 @@ import {
   TimerOff,
   ArrowRight,
   Search,
-  Calendar
+  Calendar,
+  MessageSquare
 } from "lucide-react";
 import { useSchool } from "@/context/SchoolContext";
 import { useBranch } from "@/context/BranchContext";
 import { db } from "@/lib/firebase";
 import { doc, onSnapshot } from "firebase/firestore";
 import { useRouter } from "next/navigation";
+import secureAxios from "@/lib/secureAxios";
 import { toInputDate, formatInputDate } from "@/lib/dateUtils";
 import {
   BarChart,
@@ -61,6 +63,7 @@ export default function SchoolDashboard() {
   const [dayAnalytics, setDayAnalytics] = useState(null);
   const [holidays, setHolidays] = useState([]);
   const [timetableReady, setTimetableReady] = useState(false);
+  const [unreadWaChats, setUnreadWaChats] = useState(0);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -130,6 +133,20 @@ export default function SchoolDashboard() {
       (err) => console.error("Timetable Settings Snapshot Error:", err)
     );
     return () => unsubTimetable();
+  }, [branch, schoolUser?.schoolId]);
+
+  useEffect(() => {
+    if (!branch || !schoolUser?.schoolId) return;
+    let cancelled = false;
+    secureAxios
+      .get(`/api/school/communication/whatsapp/chats?branch=${encodeURIComponent(branch)}&countOnly=true`)
+      .then((res) => {
+        if (!cancelled) setUnreadWaChats(Number(res.data?.unreadChats || 0));
+      })
+      .catch(() => { });
+    return () => {
+      cancelled = true;
+    };
   }, [branch, schoolUser?.schoolId]);
 
   if (loading) {
@@ -212,16 +229,38 @@ export default function SchoolDashboard() {
           timetableReady={timetableReady}
         />
         <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-          <VitalCard label="Total Students" value={analytics?.studentCount ? analytics.studentCount > 0 ? analytics.studentCount.toString().padStart(2, '0') : 0 : 0} icon={Users2} />
-          <VitalCard label="Total Employees" value={employeeData?.length ? employeeData.length > 0 ? employeeData.length.toString().padStart(2, '0') : 0 : 0} icon={Briefcase} />
-          <div className="bg-green-600 text-white p-4 rounded-xl shadow-lg shadow-green-600/20 flex flex-col justify-between">
-            <div className="flex items-center justify-between">
-              <ShieldCheck size={18} />
-              <span className="text-xs font-semibold bg-white/20 px-2 py-0.5 rounded-full">Secure</span>
+          <VitalCard
+            label="Total Students"
+            value={analytics?.studentCount ? (analytics.studentCount > 0 ? analytics.studentCount.toString().padStart(2, '0') : 0) : 0}
+            subtitle="Active student directory"
+            icon={Users2}
+            tone="primary"
+            onClick={() => router.push(`/school/${schoolUser.schoolId}/students`)}
+          />
+          <VitalCard
+            label="Total Employees"
+            value={employeeData?.length ? (employeeData.length > 0 ? employeeData.length.toString().padStart(2, '0') : 0) : 0}
+            subtitle="Teaching & support staff"
+            icon={Briefcase}
+            tone="info"
+            onClick={() => router.push(`/school/${schoolUser.schoolId}/employees`)}
+          />
+          <div className="relative overflow-hidden bg-gradient-to-br from-emerald-600 to-green-600 text-white p-4 rounded-xl border border-emerald-500/30 shadow-md shadow-green-600/20 flex flex-col justify-between">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <p className="text-[11px] font-bold uppercase tracking-wider text-white/80">System Status</p>
+                <h3 className="text-2xl font-bold tracking-tight leading-none mt-1.5">HEALTHY</h3>
+              </div>
+              <div className="w-10 h-10 rounded-xl bg-white/15 border border-white/25 flex items-center justify-center shrink-0">
+                <ShieldCheck size={18} />
+              </div>
             </div>
-            <div>
-              <h3 className="text-xl font-semibold leading-tight mt-1">Status: HEALTHY</h3>
-              <p className="text-xs opacity-80">Systems Operational</p>
+            <div className="mt-2.5 pt-2 border-t border-white/25 flex items-center justify-between text-[11px] font-medium text-white/90">
+              <span className="inline-flex items-center gap-1.5">
+                <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse" />
+                Systems Operational
+              </span>
+              <span className="text-[10px] font-semibold bg-white/20 px-2 py-0.5 rounded-full">Secure</span>
             </div>
           </div>
         </div>
@@ -241,6 +280,51 @@ export default function SchoolDashboard() {
               </button>
             ))}
           </div>
+        </div>
+        <div
+          className={`flex flex-wrap items-center justify-between gap-4 p-4 rounded-lg bg-gradient-to-r transition-all ${unreadWaChats > 0
+            ? "from-emerald-500/20 via-emerald-500/10 to-emerald-500/5 border border-emerald-500/50 shadow-sm shadow-emerald-500/10"
+            : "from-emerald-500/15 via-emerald-500/8 to-emerald-500/3 border border-emerald-500/25 shadow-xs"
+            }`}
+        >
+          <div className="flex items-center gap-3">
+            <div className="relative w-10 h-10 rounded-lg bg-emerald-600 text-white flex items-center justify-center shrink-0 shadow-sm shadow-emerald-600/20">
+              <MessageSquare size={18} />
+              {unreadWaChats > 0 && (
+                <span className="absolute -top-1 -right-1 flex h-3 w-3">
+                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
+                  <span className="relative inline-flex rounded-full h-3 w-3 bg-emerald-500 ring-2 ring-(--bg-card)" />
+                </span>
+              )}
+            </div>
+            <div>
+              <div className="flex items-center gap-2">
+                <p className="text-sm font-bold text-(--text)">WhatsApp Chat Inbox</p>
+                {unreadWaChats > 0 ? (
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md text-[10px] font-bold bg-emerald-600 text-white shadow-xs">
+                    <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse" />
+                    {unreadWaChats} New
+                  </span>
+                ) : (
+                  <span className="px-2 py-0.5 rounded-md text-[10px] font-semibold bg-emerald-500/15 text-emerald-700">
+                    0 Unread
+                  </span>
+                )}
+              </div>
+              <p className="text-xs font-medium text-(--text-muted)">
+                {unreadWaChats > 0
+                  ? `You have ${unreadWaChats} unread WhatsApp ${unreadWaChats === 1 ? "message" : "messages"} waiting for a reply.`
+                  : "No unread WhatsApp messages right now."}
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => router.push(`/school/${schoolUser.schoolId}/communication/whatsapp?tab=chat`)}
+            className="px-5 py-3 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold flex items-center gap-2 shadow-sm shadow-emerald-600/20 transition cursor-pointer"
+          >
+            <MessageSquare size={14} /> Open WhatsApp Chat{unreadWaChats > 0 ? ` (${unreadWaChats})` : ""} <ArrowRight size={14} />
+          </button>
         </div>
         <div className="space-y-3">
           <div className="flex items-center justify-between px-1">
@@ -440,16 +524,44 @@ export default function SchoolDashboard() {
   );
 }
 
-function VitalCard({ label, value, icon: Icon }) {
+function VitalCard({ label, value, subtitle, icon: Icon, tone = "primary", onClick }) {
+  const isPrimary = tone === "primary";
   return (
-    <div className="bg-(--bg-card) px-6 py-4 rounded-xl border border-(--border) shadow-sm flex items-center justify-between hover:shadow-md transition-all">
-      <div>
-        <p className="text-xs font-bold text-(--text-muted) uppercase">{label}</p>
-        <h3 className="text-2xl font-bold mt-1 text-(--text)">{value}</h3>
+    <div
+      onClick={onClick}
+      className={`relative overflow-hidden rounded-xl border border-(--border) bg-gradient-to-br py-3.5 px-4.5 shadow-xs transition-all group ${isPrimary
+        ? "from-(--primary-soft)/50 via-(--bg-card) to-(--bg-card) hover:border-(--primary)/40"
+        : "from-sky-500/10 via-(--bg-card) to-(--bg-card) hover:border-sky-500/35"
+        } ${onClick ? "cursor-pointer hover:shadow-md hover:-translate-y-0.5" : ""}`}
+    >
+      <div className="flex items-start justify-between gap-3">
+        <div>
+          <p className="text-[11px] font-bold text-(--text-muted) uppercase tracking-wider">{label}</p>
+          <h3 className="text-3xl font-bold mt-1 text-(--text) tracking-tight tabular-nums leading-none">
+            {value}
+          </h3>
+        </div>
+        <div
+          className={`w-10 h-10 rounded-xl border flex items-center justify-center shrink-0 transition-transform group-hover:scale-105 ${isPrimary
+            ? "bg-(--primary-soft) text-(--primary) border-(--primary)/20"
+            : "bg-sky-500/10 text-sky-600 border-sky-500/20"
+            }`}
+        >
+          <Icon size={18} />
+        </div>
       </div>
-      <div className="w-11 h-11 rounded-xl bg-(--bg) flex items-center justify-center text-(--text-muted) border border-(--border)">
-        <Icon size={20} />
-      </div>
+      {subtitle && (
+        <div className="mt-2.5 pt-2 border-t border-(--border) flex items-center justify-between text-[11px] font-medium text-(--text-muted)">
+          <span>{subtitle}</span>
+          {onClick && (
+            <ArrowUpRight
+              size={13}
+              className={`transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5 ${isPrimary ? "text-(--primary)" : "text-sky-600"
+                }`}
+            />
+          )}
+        </div>
+      )}
     </div>
   );
 }

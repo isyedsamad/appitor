@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import {
   Search,
@@ -20,7 +20,8 @@ import {
   Bus,
   IndianRupee,
   Percent,
-  MessageSquare
+  MessageSquare,
+  ChevronRight
 } from "lucide-react";
 import {
   collection,
@@ -195,6 +196,16 @@ export default function FeeCollectionPage() {
     }
   };
 
+  const topRef = useRef(null);
+
+  const scrollPageToTop = () => {
+    topRef.current?.scrollIntoView({ behavior: "instant", block: "start" });
+    if (typeof window !== "undefined") {
+      window.scrollTo({ top: 0, behavior: "instant" });
+      document.querySelector("main")?.scrollTo({ top: 0, behavior: "instant" });
+    }
+  };
+
   const searchByClass = async () => {
     if (!selectedClass || !selectedSection) {
       toast.error("Please select both Class and Section");
@@ -209,10 +220,34 @@ export default function FeeCollectionPage() {
     setSearchResults([]);
     try {
       const studentsCol = collection(db, "schools", schoolUser.schoolId, "branches", branch, "students");
-      const snap = await getDocs(
-        query(studentsCol, where("className", "==", selectedClass), where("section", "==", selectedSection))
-      );
-      const list = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+      const rosterRef = doc(db, "schools", schoolUser.schoolId, "branches", branch, "meta", `${selectedClass}_${selectedSection}_${sessionId}`);
+      const [snap, rosterSnap] = await Promise.all([
+        getDocs(query(studentsCol, where("className", "==", selectedClass), where("section", "==", selectedSection))),
+        getDoc(rosterRef),
+      ]);
+      const rollMap = {};
+      if (rosterSnap.exists()) {
+        (rosterSnap.data().students || []).forEach(r => {
+          if (r.uid) rollMap[r.uid] = r.rollNo;
+        });
+      }
+      const list = snap.docs
+        .map(d => {
+          const data = d.data();
+          return {
+            id: d.id,
+            ...data,
+            rollNo: data.rollNo ?? rollMap[d.id] ?? "",
+          };
+        })
+        .sort((a, b) => {
+          const ra = parseInt(a.rollNo, 10);
+          const rb = parseInt(b.rollNo, 10);
+          const na = Number.isNaN(ra) ? 999999 : ra;
+          const nb = Number.isNaN(rb) ? 999999 : rb;
+          if (na !== nb) return na - nb;
+          return String(a.name || "").localeCompare(String(b.name || ""));
+        });
       if (list.length === 0) {
         toast.info("No students found in this Class & Section");
       }
@@ -225,9 +260,10 @@ export default function FeeCollectionPage() {
   };
 
   const handlePayFromList = (s) => {
+    scrollPageToTop();
     setSearchMode("appId");
     setSearchQuery(s.appId);
-    searchStudent(s.appId);
+    setTimeout(() => searchStudent(s.appId), 20);
   };
 
   const MONTHS = useMemo(() => buildMonthsForSession(sessionMeta), [sessionMeta]);
@@ -410,7 +446,10 @@ export default function FeeCollectionPage() {
   const handleCloseSuccess = () => {
     setShowSuccessModal(false);
     setSavedReceipt(null);
-    if (student) loadStudentData(student);
+    scrollPageToTop();
+    if (student) {
+      setTimeout(() => loadStudentData(student), 20);
+    }
   };
 
   const handlePrintRequest = async () => {
@@ -458,15 +497,15 @@ export default function FeeCollectionPage() {
   return (
     <RequirePermission permission="fee.operations.view">
       <div className="max-w-7xl mx-auto space-y-4 pb-6">
-        <div className="flex flex-col gap-3">
+        <div ref={topRef} className="scroll-mt-4 flex flex-col gap-3">
           <div className="flex items-center gap-3">
             <div className="p-2.5 rounded-lg border border-(--primary)/20 bg-(--primary-soft) text-(--primary)">
               <Wallet size={18} />
             </div>
             <div>
-              <h1 className="text-base font-semibold text-(--text)">Collect Fee</h1>
-              <p className="text-xs text-(--text-muted)">
-                Search by App ID or Class &amp; Section to collect fees in one screen
+              <h1 className="text-base font-semibold text-(--text)">Fee Counter</h1>
+              <p className="text-xs font-medium text-(--text-muted)">
+                Search by App ID or Class &amp; Section to collect fees.
               </p>
             </div>
           </div>
@@ -582,39 +621,54 @@ export default function FeeCollectionPage() {
 
         {searchResults.length > 0 && (
           <div className="bg-(--bg-card) border border-(--border) rounded-xl overflow-hidden">
-            <div className="px-4 py-2.5 bg-(--bg) border-b border-(--border) flex items-center justify-between">
-              <span className="text-sm font-medium text-(--text)">
-                Students in {getClassName(selectedClass)} - {getSectionName(selectedClass, selectedSection)}
-              </span>
-              <span className="text-xs text-(--text-muted)">{searchResults.length} students</span>
+            <div className="px-5 py-3 bg-(--bg) border-b border-(--border) flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <span className="text-sm font-semibold text-(--text)">
+                  {getClassName(selectedClass)} - {getSectionName(selectedClass, selectedSection)}
+                </span>
+                <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-(--primary-soft) text-(--primary)">
+                  {searchResults.length} Students
+                </span>
+              </div>
+              <span className="text-xs font-medium text-(--text-muted)">Sorted by Roll No</span>
             </div>
             <div className="overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead className="bg-(--bg)/60 border-b border-(--border)">
-                  <tr>
-                    <th className="px-4 py-2.5 text-left text-xs font-semibold uppercase tracking-wider text-(--text-muted)">App ID</th>
-                    <th className="px-4 py-2.5 text-left text-xs font-semibold uppercase tracking-wider text-(--text-muted)">Name</th>
-                    <th className="px-4 py-2.5 text-left text-xs font-semibold uppercase tracking-wider text-(--text-muted)">Father Name</th>
-                    <th className="px-4 py-2.5 text-right text-xs font-semibold uppercase tracking-wider text-(--text-muted)">Action</th>
+              <table className="w-full text-sm text-left whitespace-nowrap">
+                <thead>
+                  <tr className="bg-(--bg-soft) border-b border-(--border)">
+                    <th className="px-5 py-3.5 font-semibold text-(--text-muted)">Roll No</th>
+                    <th className="px-5 py-3.5 font-semibold text-(--text-muted)">Student</th>
+                    <th className="px-5 py-3.5 font-semibold text-(--text-muted)">Father / Guardian</th>
+                    <th className="px-5 py-3.5 font-semibold text-(--text-muted)">Contact</th>
+                    <th className="text-right px-5 py-3.5 font-semibold text-(--text-muted)">Action</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-(--border)">
                   {searchResults.map(s => (
-                    <tr key={s.id} className="hover:bg-(--bg)/50 transition">
-                      <td className="px-4 py-2.5 whitespace-nowrap">
-                        <span className="text-xs font-semibold px-2 py-0.5 rounded bg-(--primary-soft) text-(--primary)">
-                          {s.appId}
-                        </span>
+                    <tr key={s.id} className="hover:bg-(--bg)/50 transition-colors">
+                      <td className="px-5 py-3 font-mono font-semibold text-(--text)">
+                        {s.rollNo ? String(s.rollNo).padStart(2, "0") : "--"}
                       </td>
-                      <td className="px-4 py-2.5 font-medium capitalize text-(--text)">{s.name}</td>
-                      <td className="px-4 py-2.5 capitalize text-(--text-muted)">{s.fatherName || "-"}</td>
-                      <td className="px-4 py-2.5 text-right whitespace-nowrap">
+                      <td className="px-5 py-3">
+                        <div className="uppercase font-semibold font-mono text-xs text-(--primary)">{s.appId || "--"}</div>
+                        <div className="font-semibold capitalize text-(--text)">{s.name || "--"}</div>
+                      </td>
+                      <td className="px-5 py-3">
+                        <div className="capitalize font-medium text-(--text)">{s.fatherName || s.guardianName || "--"}</div>
+                        {s.motherName && (
+                          <div className="text-xs capitalize font-medium text-(--text-muted)">Mother: {s.motherName}</div>
+                        )}
+                      </td>
+                      <td className="px-5 py-3 font-mono text-sm font-semibold text-(--text-muted)">
+                        {s.phone || s.fatherPhone || s.mobile || "--"}
+                      </td>
+                      <td className="px-5 py-3 text-right">
                         <button
                           type="button"
                           onClick={() => handlePayFromList(s)}
-                          className="btn-primary py-1.5 px-3.5 text-xs font-medium"
+                          className="btn-primary gap-1 py-2 px-4 text-xs font-semibold cursor-pointer"
                         >
-                          Pay
+                          <ChevronRight size={16} /> Collect Fee
                         </button>
                       </td>
                     </tr>
@@ -633,7 +687,7 @@ export default function FeeCollectionPage() {
             <div className="text-sm text-(--status-m-text) space-y-1.5">
               <h3 className="font-semibold text-base">Quick 1-Screen Fee Collection</h3>
               <p className="leading-relaxed opacity-90">
-                Search any student above. Their Class fee plan, Transport route, and Discounts load automatically—or click <strong>Scan Fee Receipt</strong> to auto-fill from a paper or UPI receipt photo.
+                Search any student above. Their Class fee plan, Transport route, and Discounts load automatically - or click <strong>Scan Fee Receipt</strong> to auto-fill from a paper or UPI receipt photo.
               </p>
             </div>
           </div>

@@ -68,6 +68,10 @@
   --warning-soft: #fff7ed;
   --accent-soft: #ecfdf5;
   --danger-soft: #fef2f2;
+  --wa-chat-bg: #f7f5f0;
+  --wa-bubble-out-bg: #d9fdd3;
+  --wa-bubble-out-text: #111b21;
+  --wa-bubble-in-bg: #ffffff;
 }
 
 /* -------- DARK MODE -------- */
@@ -87,6 +91,10 @@
   --primary: #e45011;
   --primary-hover: #f97316;
   --primary-soft: #2a140a;
+  --wa-chat-bg: #0b141a;
+  --wa-bubble-out-bg: #005c4b;
+  --wa-bubble-out-text: #e9edef;
+  --wa-bubble-in-bg: #202c33;
 
   /* Accent / Status */
   --accent: #22c55e;

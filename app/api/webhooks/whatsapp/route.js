@@ -2,6 +2,65 @@ import { NextResponse } from "next/server";
 import { adminDb } from "@/lib/firebaseAdmin";
 import { FieldValue } from "firebase-admin/firestore";
 
+async function resolveBranchForPhoneId(phoneNumberId) {
+  if (!phoneNumberId) return null;
+  const snap = await adminDb
+    .collection("branches")
+    .where("whatsappPhoneNumberId", "==", String(phoneNumberId))
+    .limit(1)
+    .get();
+  if (!snap.empty) {
+    const docSnap = snap.docs[0];
+    const data = docSnap.data();
+    if (data?.schoolId) {
+      return { schoolId: data.schoolId, branchId: docSnap.id };
+    }
+  }
+  if (
+    String(phoneNumberId) === String(process.env.WHATSAPP_PHONE_NUMBER_ID || "") &&
+    process.env.DEFAULT_WHATSAPP_SCHOOL_ID &&
+    process.env.DEFAULT_WHATSAPP_BRANCH_ID
+  ) {
+    return {
+      schoolId: process.env.DEFAULT_WHATSAPP_SCHOOL_ID,
+      branchId: process.env.DEFAULT_WHATSAPP_BRANCH_ID,
+    };
+  }
+  return null;
+}
+
+async function findStudentByPhone(branchRef, rawPhone) {
+  const digits = String(rawPhone || "").replace(/\D/g, "");
+  const last10 = digits.length >= 10 ? digits.slice(-10) : digits;
+  if (!last10) return null;
+  const studentsCol = branchRef.collection("students");
+  const mobileSnap = await studentsCol.where("mobile", "==", last10).limit(1).get();
+  let stuDoc = mobileSnap.empty ? null : mobileSnap.docs[0];
+  if (!stuDoc) {
+    const phoneSnap = await studentsCol.where("phone", "==", last10).limit(1).get();
+    if (!phoneSnap.empty) stuDoc = phoneSnap.docs[0];
+  }
+  if (!stuDoc) return null;
+  const s = stuDoc.data();
+  return {
+    studentId: stuDoc.id,
+    studentName: s.name || "",
+    appId: s.appId || "",
+    className: s.className || "",
+    section: s.section || "",
+  };
+}
+
+function extractMessageText(msg) {
+  if (!msg) return "";
+  if (msg.type === "text") return msg.text?.body || "";
+  if (msg.type === "button") return msg.button?.text || "[Button Reply]";
+  if (msg.type === "interactive") {
+    return msg.interactive?.button_reply?.title || msg.interactive?.list_reply?.title || "[Interactive Reply]";
+  }
+  return `[${msg.type || "media"}]`;
+}
+
 export async function GET(req) {
   const { searchParams } = new URL(req.url);
   const mode = searchParams.get("hub.mode");
@@ -61,6 +120,65 @@ export async function POST(req) {
               { merge: true }
             );
           });
+        }
+
+        const inboundMessages = value?.messages || [];
+        if (inboundMessages.length > 0) {
+          const phoneNumberId = value?.metadata?.phone_number_id || "";
+          const targetBranch = await resolveBranchForPhoneId(phoneNumberId);
+          if (!targetBranch) continue;
+          const branchRef = adminDb
+            .collection("schools")
+            .doc(targetBranch.schoolId)
+            .collection("branches")
+            .doc(targetBranch.branchId);
+          const chatsCol = branchRef.collection("communication").doc("whatsapp").collection("chats");
+
+          for (const msg of inboundMessages) {
+            const fromPhone = String(msg?.from || "").replace(/\D/g, "");
+            const msgId = msg?.id;
+            if (!fromPhone || !msgId) continue;
+            const contactProfile = (value?.contacts || []).find(c => String(c.wa_id || "").replace(/\D/g, "") === fromPhone);
+            const senderName = contactProfile?.profile?.name || "";
+            const msgText = extractMessageText(msg);
+            const chatRef = chatsCol.doc(fromPhone);
+            const msgRef = chatRef.collection("messages").doc(msgId);
+
+            const preChatSnap = await chatRef.get();
+            let studentMatch = null;
+            if (!preChatSnap.exists || !preChatSnap.data()?.studentId) {
+              studentMatch = await findStudentByPhone(branchRef, fromPhone);
+            }
+
+            await adminDb.runTransaction(async tx => {
+              const msgSnap = await tx.get(msgRef);
+              if (msgSnap.exists) return;
+              tx.set(msgRef, {
+                id: msgId,
+                direction: "in",
+                type: msg.type || "text",
+                text: msgText,
+                senderName,
+                timestamp: msg.timestamp || null,
+                createdAt: FieldValue.serverTimestamp(),
+              });
+              tx.set(
+                chatRef,
+                {
+                  phone: fromPhone,
+                  ...(senderName ? { contactName: senderName } : {}),
+                  phoneNumberId: String(phoneNumberId),
+                  lastMessage: msgText,
+                  lastDirection: "in",
+                  lastMessageAt: FieldValue.serverTimestamp(),
+                  lastInboundAt: FieldValue.serverTimestamp(),
+                  unreadCount: FieldValue.increment(1),
+                  ...(studentMatch || {}),
+                },
+                { merge: true }
+              );
+            });
+          }
         }
       }
     }

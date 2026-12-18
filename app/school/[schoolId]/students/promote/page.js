@@ -220,7 +220,7 @@ export default function PromoteDemotePage() {
         </div>
 
         <div>
-          <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-end">
+          <div className="grid grid-cols-1 md:grid-cols-12 gap-2 items-end">
             <div className="md:col-span-2 space-y-1.5">
               <label className="text-[10px] uppercase font-bold text-(--text-muted) tracking-wider ml-1">Session</label>
               <select

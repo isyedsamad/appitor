@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import {
   MessageSquare,
   Send,
@@ -27,6 +28,7 @@ import RequirePermission from "@/components/school/RequirePermission";
 import { canManage } from "@/lib/school/permissionUtils";
 import { formatInputDate, toInputDate } from "@/lib/dateUtils";
 import secureAxios from "@/lib/secureAxios";
+import WhatsAppChatTab from "@/components/school/communication/WhatsAppChatTab";
 import { toast } from "react-toastify";
 
 const RECHARGE_PLANS = [
@@ -38,7 +40,9 @@ const RECHARGE_PLANS = [
 export default function WhatsAppHubPage() {
   const { schoolUser, classData, setLoading } = useSchool();
   const { branch, branchInfo } = useBranch();
-  const [tab, setTab] = useState("types");
+  const searchParams = useSearchParams();
+  const [tab, setTab] = useState(() => (searchParams.get("tab") === "chat" ? "chat" : "types"));
+  const [unreadChats, setUnreadChats] = useState(0);
   const [whatsappPoints, setWhatsappPoints] = useState(0);
   const [totalStudents, setTotalStudents] = useState(0);
   const [templates, setTemplates] = useState([]);
@@ -61,6 +65,7 @@ export default function WhatsAppHubPage() {
   const [selectedPlan, setSelectedPlan] = useState(null);
   const [broadcastIdemKey, setBroadcastIdemKey] = useState("");
   const [rechargeIdemKey, setRechargeIdemKey] = useState("");
+  const chatSectionRef = useRef(null);
 
   useEffect(() => {
     if (selectedPlan) setRechargeIdemKey(crypto.randomUUID());
@@ -70,6 +75,12 @@ export default function WhatsAppHubPage() {
 
   const currentPlan = branchInfo?.plan || schoolUser?.plan || "trial";
   const editable = canManage(schoolUser, "communication.whatsapp.manage", currentPlan);
+
+  const scrollToChat = () => {
+    setTimeout(() => {
+      chatSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }, 150);
+  };
 
   const loadData = async () => {
     if (!branch) return;
@@ -85,16 +96,27 @@ export default function WhatsAppHubPage() {
       setPrincipalPhonesInput(pSum.phones?.length ? pSum.phones : [""]);
       setLogs(res.data.logs || []);
       setWalletLogs(res.data.walletLogs || []);
+      setUnreadChats(res.data.unreadChats || 0);
     } catch (err) {
       toast.error(err?.response?.data?.message || "Failed to load WhatsApp Hub");
     } finally {
       setLoading(false);
+      if (searchParams.get("tab") === "chat") {
+        scrollToChat();
+      }
     }
   };
 
   useEffect(() => {
     if (branch && schoolUser) loadData();
   }, [branch, schoolUser]);
+
+  useEffect(() => {
+    if (searchParams.get("tab") === "chat") {
+      setTab("chat");
+      scrollToChat();
+    }
+  }, [searchParams]);
 
   const formatSample = (t) => {
     if (!t?.bodyText) return "";
@@ -191,7 +213,7 @@ export default function WhatsAppHubPage() {
 
   return (
     <RequirePermission permission="communication.whatsapp.view">
-      <div className="max-w-7xl mx-auto space-y-5 pb-8">
+      <div className="max-w-7xl mx-auto space-y-5 pb-2">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="flex items-start gap-3">
             <div className="p-3 rounded-xl border border-emerald-500/20 bg-emerald-500/10 text-emerald-600">
@@ -222,24 +244,40 @@ export default function WhatsAppHubPage() {
           </div>
         </div>
 
-        <div className="flex flex-wrap gap-2 border-b border-(--border) pb-2">
+        <div className="flex flex-wrap gap-1.5 border-b border-(--border) pb-3">
           <button
             onClick={() => setTab("types")}
-            className={`px-4 py-2 rounded-lg text-sm font-medium flex items-center gap-2 transition ${tab === "types" ? "bg-emerald-600 text-white" : "bg-(--bg-card) border border-(--border) text-(--text)"}`}
+            className={`px-4 py-2 rounded-md text-sm font-medium flex items-center gap-2 transition ${tab === "types" ? "bg-emerald-600 text-white" : "bg-(--bg-card) border border-(--border) text-(--text)"}`}
           >
             <Send size={15} /> Message Types
           </button>
           <button
             onClick={() => setTab("principal")}
-            className={`px-4 py-2 rounded-lg text-sm font-medium flex items-center gap-2 transition ${tab === "principal" ? "bg-emerald-600 text-white" : "bg-(--bg-card) border border-(--border) text-(--text)"}`}
+            className={`px-4 py-2 rounded-md text-sm font-medium flex items-center gap-2 transition ${tab === "principal" ? "bg-emerald-600 text-white" : "bg-(--bg-card) border border-(--border) text-(--text)"}`}
           >
             <BellRing size={15} /> Principal Summary
           </button>
           <button
             onClick={() => setTab("logs")}
-            className={`px-4 py-2 rounded-lg text-sm font-medium flex items-center gap-2 transition ${tab === "logs" ? "bg-emerald-600 text-white" : "bg-(--bg-card) border border-(--border) text-(--text)"}`}
+            className={`px-4 py-2 rounded-md text-sm font-medium flex items-center gap-2 transition ${tab === "logs" ? "bg-emerald-600 text-white" : "bg-(--bg-card) border border-(--border) text-(--text)"}`}
           >
             <History size={15} /> Logs &amp; Wallet
+          </button>
+          <div className="flex-1"></div>
+          <button
+            onClick={() => {
+              setTab("chat");
+              setTimeout(() => {
+                chatSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+              }, 80);
+            }}
+            className={`px-4 py-2 rounded-md text-sm font-medium flex items-center gap-2 transition bg-emerald-600 text-white hover:bg-emerald-700`}
+          >
+            <MessageSquare size={15} />
+            <span>WhatsApp Chat</span>
+            <span className="px-1.5 py-1 rounded-sm bg-white text-emerald-700 text-[11px] font-bold leading-none">
+              {unreadChats}
+            </span>
           </button>
         </div>
 
@@ -531,6 +569,17 @@ export default function WhatsAppHubPage() {
                 );
               })}
             </div>
+          </div>
+        )}
+
+        {tab === "chat" && (
+          <div ref={chatSectionRef} className="scroll-mt-4">
+            <WhatsAppChatTab
+              branch={branch}
+              classData={classData}
+              editable={editable}
+              onUnreadCleared={() => setUnreadChats(c => Math.max(0, c - 1))}
+            />
           </div>
         )}
       </div>

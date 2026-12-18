@@ -1,0 +1,105 @@
+{
+  "chats": [
+    {
+      "phone": "919876543210",
+      "contactName": "Sunil Saxena",
+      "studentId": "demo-stu-1",
+      "studentName": "Vivaan Saxena",
+      "appId": "AA25012",
+      "className": "VI",
+      "section": "A",
+      "lastMessage": "Sir, Vivaan has fever today, please mark leave.",
+      "lastDirection": "in",
+      "unreadCount": 2,
+      "offsetMinutes": -18,
+      "isDemo": true
+    },
+    {
+      "phone": "919811223344",
+      "contactName": "Alka Verma",
+      "studentId": "demo-stu-2",
+      "studentName": "Ananya Verma",
+      "appId": "AA25089",
+      "className": "VIII",
+      "section": "B",
+      "lastMessage": "Thank you! Fee receipt downloaded.",
+      "lastDirection": "in",
+      "unreadCount": 0,
+      "offsetMinutes": -145,
+      "isDemo": true
+    },
+    {
+      "phone": "919700112233",
+      "contactName": "Rajesh Kumar",
+      "studentId": "demo-stu-3",
+      "studentName": "Rohan Kumar",
+      "appId": "AA24104",
+      "className": "IV",
+      "section": "A",
+      "lastMessage": "Please share December exam timetable.",
+      "lastDirection": "in",
+      "unreadCount": 0,
+      "offsetMinutes": -1680,
+      "isDemo": true
+    }
+  ],
+  "messagesByPhone": {
+    "919876543210": [
+      {
+        "id": "demo-m1",
+        "direction": "in",
+        "type": "text",
+        "text": "Good morning sir",
+        "offsetMinutes": -22
+      },
+      {
+        "id": "demo-m2",
+        "direction": "in",
+        "type": "text",
+        "text": "Sir, Vivaan has fever today, please mark leave.",
+        "offsetMinutes": -18
+      }
+    ],
+    "919811223344": [
+      {
+        "id": "demo-m3",
+        "direction": "in",
+        "type": "text",
+        "text": "Sir, I paid the December fee online. Did you receive it?",
+        "offsetMinutes": -160
+      },
+      {
+        "id": "demo-m4",
+        "direction": "out",
+        "type": "text",
+        "text": "Yes ma'am, we have received Rs. 2500 and sent the digital receipt link.",
+        "sentBy": { "name": "Office Admin" },
+        "offsetMinutes": -150
+      },
+      {
+        "id": "demo-m5",
+        "direction": "in",
+        "type": "text",
+        "text": "Thank you! Fee receipt downloaded.",
+        "offsetMinutes": -145
+      }
+    ],
+    "919700112233": [
+      {
+        "id": "demo-m6",
+        "direction": "in",
+        "type": "text",
+        "text": "Please share December exam timetable.",
+        "offsetMinutes": -1680
+      },
+      {
+        "id": "demo-m7",
+        "direction": "out",
+        "type": "text",
+        "text": "Sure sir, we will share the timetable shortly on WhatsApp.",
+        "sentBy": { "name": "Principal Desk" },
+        "offsetMinutes": -1660
+      }
+    ]
+  }
+}

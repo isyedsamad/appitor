@@ -14,11 +14,12 @@ export async function GET(req) {
     const branchRef = adminDb.collection("schools").doc(user.schoolId).collection("branches").doc(branch);
     const waDoc = branchRef.collection("communication").doc("whatsapp");
 
-    const [branchSnap, dashSnap, logsSnap, walletSnap] = await Promise.all([
+    const [branchSnap, dashSnap, logsSnap, walletSnap, unreadSnap] = await Promise.all([
       branchRef.get(),
       branchRef.collection("analytics").doc("dashboard").get(),
       waDoc.collection("logs").orderBy("createdAt", "desc").limit(15).get(),
       branchRef.collection("whatsapp_wallet_logs").orderBy("createdAt", "desc").limit(15).get(),
+      waDoc.collection("chats").where("unreadCount", ">", 0).count().get(),
     ]);
 
     const rawPrincipal = branchSnap.data()?.principalSummary || {};
@@ -29,6 +30,7 @@ export async function GET(req) {
     return NextResponse.json({
       whatsappPoints: Number(branchSnap.data()?.whatsappPoints || 0),
       totalStudents: Number(dashSnap.data()?.studentCount || 0),
+      unreadChats: Number(unreadSnap.data()?.count || 0),
       templates: DEFAULT_TRIGGERS,
       principalTemplates: PRINCIPAL_SUMMARY_TEMPLATES,
       principalSummary: {

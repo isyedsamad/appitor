@@ -11,7 +11,14 @@ import {
   Zap,
   X,
   Pencil,
-  Copy
+  Copy,
+  MoreVertical,
+  MoreHorizontal,
+  Logs,
+  SquareChevronRight,
+  ChevronRight,
+  StepForward,
+  CircleArrowRight
 } from "lucide-react";
 import { useSchool } from "@/context/SchoolContext";
 import { useBranch } from "@/context/BranchContext";
@@ -37,8 +44,20 @@ export default function UnifiedFeeSetupPage() {
     classAmounts: {},
   });
   const [newRoute, setNewRoute] = useState({ id: null, name: "", amount: "" });
+  const [rateMenu, setRateMenu] = useState(null);
   const currentPlan = branchInfo?.plan || schoolUser?.plan || "trial";
   const editable = canManage(schoolUser, "fee.setup.manage", currentPlan);
+
+  useEffect(() => {
+    if (!rateMenu) return;
+    const close = () => setRateMenu(null);
+    window.addEventListener("click", close);
+    window.addEventListener("scroll", close, true);
+    return () => {
+      window.removeEventListener("click", close);
+      window.removeEventListener("scroll", close, true);
+    };
+  }, [rateMenu]);
 
   const loadSetup = async () => {
     if (!branch) return;
@@ -142,22 +161,28 @@ export default function UnifiedFeeSetupPage() {
     }));
   };
 
-  const applyFirstClassToAll = (headId) => {
+  const applyFirstClassStep = (headId, step = 0) => {
     if (!classData?.length) return;
     const firstClassId = classData[0].id;
     setHeads(prev => prev.map(h => {
       if (h.id !== headId) return h;
-      const val = h.classAmounts?.[firstClassId];
-      if (val === undefined || val === "") {
+      const rawVal = h.classAmounts?.[firstClassId];
+      if (rawVal === undefined || rawVal === "") {
         toast.info(`Enter an amount in ${classData[0].name} first`);
         return h;
       }
+      const baseNum = Number(rawVal);
+      if (Number.isNaN(baseNum)) {
+        toast.info(`Enter a valid amount in ${classData[0].name} first`);
+        return h;
+      }
       const nextAmounts = { ...(h.classAmounts || {}) };
-      classData.forEach(c => {
-        nextAmounts[c.id] = val;
+      classData.forEach((c, idx) => {
+        nextAmounts[c.id] = String(baseNum + idx * step);
       });
       return { ...h, classAmounts: nextAmounts };
     }));
+    setRateMenu(null);
   };
 
   const handleSaveMatrix = async () => {
@@ -238,17 +263,17 @@ export default function UnifiedFeeSetupPage() {
           {editable && (
             <div className="flex items-center gap-2">
               {heads.length === 0 && (
-                <button onClick={handleSeedDefaults} className="btn-outline flex items-center gap-2 text-xs">
+                <button onClick={handleSeedDefaults} className="btn-outline font-medium flex items-center gap-1.5 text-sm">
                   <Zap size={15} /> Quick-Add Standard Fees
                 </button>
               )}
               {tab === "heads" && (
-                <button onClick={openAddHead} className="btn-primary flex items-center gap-1.5 text-sm">
+                <button onClick={openAddHead} className="btn-primary font-medium flex items-center gap-1.5 text-sm">
                   <Plus size={16} /> Add Fee Head
                 </button>
               )}
               {tab === "routes" && (
-                <button onClick={openAddRoute} className="btn-primary flex items-center gap-1.5 text-sm">
+                <button onClick={openAddRoute} className="btn-primary font-medium flex items-center gap-1.5 text-sm">
                   <Plus size={16} /> Add Route
                 </button>
               )}
@@ -331,11 +356,22 @@ export default function UnifiedFeeSetupPage() {
                               {editable && idx === 0 && classData.length > 1 && (
                                 <button
                                   type="button"
-                                  title="Apply this amount to all classes"
-                                  onClick={() => applyFirstClassToAll(h.id)}
-                                  className="h-8 w-8 shrink-0 rounded-lg bg-(--primary-soft) text-(--primary) hover:bg-(--primary)/15 flex items-center justify-center transition cursor-pointer"
+                                  title="Fill options across classes"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    if (rateMenu?.headId === h.id) {
+                                      setRateMenu(null);
+                                      return;
+                                    }
+                                    const rect = e.currentTarget.getBoundingClientRect();
+                                    setRateMenu({ headId: h.id, top: rect.bottom + 6, left: rect.left });
+                                  }}
+                                  className={`h-8 w-8 shrink-0 rounded-lg flex items-center justify-center transition cursor-pointer ${rateMenu?.headId === h.id
+                                    ? "bg-(--primary) text-white"
+                                    : "bg-(--primary-soft) text-(--primary) hover:bg-(--primary)/15"
+                                    }`}
                                 >
-                                  <Copy size={13} />
+                                  <CircleArrowRight size={18} />
                                 </button>
                               )}
                             </div>
@@ -344,8 +380,8 @@ export default function UnifiedFeeSetupPage() {
                       ) : (
                         <td colSpan={Math.max(1, classData?.length || 1)} className="px-4 py-3 text-xs text-(--text-muted) italic">
                           {h.pricingMode === "per_student"
-                            ? "Set per student via Transport Routes or Student Overrides at Collect Fee."
-                            : "Entered on the spot at Collect Fee counter."}
+                            ? "Set per student via Transport Routes or Student Overrides at Fee Counter."
+                            : "Entered on the spot at Fee Counter."}
                         </td>
                       )}
                       {editable && (
@@ -353,7 +389,7 @@ export default function UnifiedFeeSetupPage() {
                           <button
                             onClick={() => openEditHead(h)}
                             title="Edit Fee Head"
-                            className="p-1.5 text-blue-600 bg-blue-500/5 hover:bg-blue-500/15 rounded-lg mr-1.5 transition cursor-pointer"
+                            className="p-1.5 text-blue-600 bg-blue-500/5 hover:bg-blue-500/15 rounded-lg mr-2.5 transition cursor-pointer"
                           >
                             <Pencil size={15} />
                           </button>
@@ -373,7 +409,7 @@ export default function UnifiedFeeSetupPage() {
             </div>
             {editable && heads.length > 0 && (
               <div className="px-5 py-3.5 border-t border-(--border) bg-(--bg) flex justify-end">
-                <button onClick={handleSaveMatrix} className="btn-primary flex items-center gap-2 text-sm">
+                <button onClick={handleSaveMatrix} className="btn-primary font-medium flex items-center gap-2 text-sm">
                   <Save size={16} /> Save All Class Rates
                 </button>
               </div>
@@ -540,6 +576,33 @@ export default function UnifiedFeeSetupPage() {
               </div>
             </form>
           </div>
+        </div>
+      )}
+      {rateMenu && (
+        <div
+          onClick={e => e.stopPropagation()}
+          style={{ top: rateMenu.top, left: rateMenu.left }}
+          className="fixed z-50 w-44 rounded-lg bg-(--bg-card) border border-(--border) shadow-lg py-1.5 text-left"
+        >
+          <button
+            type="button"
+            onClick={() => applyFirstClassStep(rateMenu.headId, 0)}
+            className="w-full rounded-none px-3 py-1.5 text-xs font-medium text-(--text) hover:bg-(--primary-soft) hover:text-(--primary) flex items-center justify-between transition cursor-pointer"
+          >
+            <span>Copy Value to All</span>
+            <Copy size={12} />
+          </button>
+          {[50, 100, 500].map(step => (
+            <button
+              key={step}
+              type="button"
+              onClick={() => applyFirstClassStep(rateMenu.headId, step)}
+              className="w-full rounded-none px-3 py-1.5 text-xs font-medium text-(--text) hover:bg-(--primary-soft) hover:text-(--primary) flex items-center justify-between transition cursor-pointer"
+            >
+              <span>Value + {step}</span>
+              <span className="text-[10px] font-semibold text-(--text-muted)">+{step}/cls</span>
+            </button>
+          ))}
         </div>
       )}
     </RequirePermission>

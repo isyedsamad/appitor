@@ -147,9 +147,20 @@ export default function Sidebar({ onChangePassword }) {
                         <Link
                           key={sub.href ?? sub.label}
                           href={subHref}
-                          className="flex font-medium items-center justify-between px-3 py-2 rounded-none text-sm text-(--text-muted) hover:bg-(--primary-soft)"
+                          className={`flex items-center justify-between gap-2 px-3 py-2 rounded-none text-sm transition ${
+                            sub.highlight
+                              ? "font-semibold text-(--primary) bg-(--primary-soft)/60 hover:bg-(--primary-soft) border-l-2 border-(--primary)"
+                              : "font-medium text-(--text-muted) hover:bg-(--primary-soft)"
+                          }`}
                         >
                           <span>{sub.label}</span>
+                          {sub.badge ? (
+                            <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-(--primary) text-white leading-none">
+                              {sub.badge}
+                            </span>
+                          ) : sub.highlight ? (
+                            <span className="w-1.5 h-1.5 rounded-full bg-(--primary) shrink-0" />
+                          ) : null}
                         </Link>
                       );
                     }
@@ -203,9 +214,20 @@ export default function Sidebar({ onChangePassword }) {
                                 <Link
                                   key={page.href}
                                   href={`${basePath}/${page.href}`}
-                                  className="flex font-medium items-center justify-between px-3 py-1.5 rounded-none text-sm text-(--text-muted) hover:bg-(--primary-soft)"
+                                  className={`flex items-center justify-between gap-2 px-3 py-1.5 rounded-none text-sm transition ${
+                                    page.highlight
+                                      ? "font-semibold text-(--primary) bg-(--primary-soft)/60 hover:bg-(--primary-soft) border-l-2 border-(--primary)"
+                                      : "font-medium text-(--text-muted) hover:bg-(--primary-soft)"
+                                  }`}
                                 >
                                   <span>{page.label}</span>
+                                  {page.badge ? (
+                                    <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-(--primary) text-white leading-none">
+                                      {page.badge}
+                                    </span>
+                                  ) : page.highlight ? (
+                                    <span className="w-1.5 h-1.5 rounded-full bg-(--primary) shrink-0" />
+                                  ) : null}
                                 </Link>
                               );
                             })}

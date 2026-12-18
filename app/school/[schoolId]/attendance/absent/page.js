@@ -141,7 +141,7 @@ export default function AbsenteeAlertsPage() {
       list.sort((a, b) => String(a.classId).localeCompare(String(b.classId)) || (parseInt(a.rollNo) || 999) - (parseInt(b.rollNo) || 999));
       setAbsentStudents(list);
       setSearched(true);
-      if (list.length === 0) toast.info("No absent students found for this date/filter.");
+      // if (list.length === 0) toast.info("No absent students found for this date/filter.");
     } catch (err) {
       toast.error("Failed to load absent students");
     } finally {

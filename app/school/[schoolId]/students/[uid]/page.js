@@ -83,6 +83,7 @@ export default function StudentProfilePage() {
   const [feePeriodId, setFeePeriodId] = useState(null);
   const [waConfig, setWaConfig] = useState(null);
   const [waIncludeAmount, setWaIncludeAmount] = useState(true);
+  const [waIncludePrevDues, setWaIncludePrevDues] = useState(false);
   const [showPayModal, setShowPayModal] = useState(false);
   const getClassName = id => classData.find(c => c.id === id)?.name;
   const getSectionName = (cid, sid) =>
@@ -840,14 +841,19 @@ export default function StudentProfilePage() {
                       <button
                         type="button"
                         onClick={() => {
-                          const totalDue = feeSummary?.totals?.totalDue ?? 0;
+                          const currentYYYYMM = new Date().toLocaleDateString("en-CA").slice(0, 7);
+                          const dueUpToCurrent = monthRows
+                            .filter(m => m.type === "month" && m.key <= currentYYYYMM)
+                            .reduce((sum, m) => sum + Math.max(0, (m.total || 0) - (m.paid || 0)), 0);
                           const clsSec = `${getClassName(student?.className) || ""} ${getSectionName(student?.className, student?.section) || ""}`.trim() || "-";
                           const school = schoolUser?.schoolName || "-";
                           setWaIncludeAmount(false);
+                          setWaIncludePrevDues(false);
                           setWaConfig({
                             isFeeDue: true,
+                            allowPrevToggle: false,
                             title: "Send Pending Fee Reminder",
-                            initialParams: { studentName: student.name || "-", classSection: clsSec, amount: String(totalDue), period: `Session ${selectedSession}`, schoolName: school },
+                            initialParams: { studentName: student.name || "-", classSection: clsSec, amount: String(dueUpToCurrent), period: `Session ${selectedSession}`, schoolName: school },
                           });
                         }}
                         className="px-3.5 py-2 rounded-lg text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs flex items-center gap-1.5 whitespace-nowrap shrink-0 transition cursor-pointer"
@@ -909,12 +915,21 @@ export default function StudentProfilePage() {
                                     <button
                                       type="button"
                                       onClick={() => {
-                                        const dueAmt = (m.total || 0) - (m.paid || 0);
+                                        const dueAmt = Math.max(0, (m.total || 0) - (m.paid || 0));
+                                        const prevAmt = m.type === "month"
+                                          ? monthRows
+                                              .filter(r => r.type === "month" && r.key < m.key)
+                                              .reduce((sum, r) => sum + Math.max(0, (r.total || 0) - (r.paid || 0)), 0)
+                                          : 0;
                                         const clsSec = `${getClassName(student?.className) || ""} ${getSectionName(student?.className, student?.section) || ""}`.trim() || "-";
                                         const school = schoolUser?.schoolName || "-";
                                         setWaIncludeAmount(true);
+                                        setWaIncludePrevDues(false);
                                         setWaConfig({
                                           isFeeDue: true,
+                                          allowPrevToggle: m.type === "month",
+                                          withPrevAmount: String(dueAmt + prevAmt),
+                                          prevPeriod: `Session ${selectedSession}`,
                                           title: "Send Pending Fee Reminder",
                                           initialParams: {
                                             studentName: student.name || "-",
@@ -1122,43 +1137,87 @@ export default function StudentProfilePage() {
       </div>
       <WhatsAppSendModal
         open={Boolean(waConfig)}
-        onClose={() => setWaConfig(null)}
+        onClose={() => {
+          setWaConfig(null);
+          setWaIncludePrevDues(false);
+        }}
         branch={branch}
         triggerKey={waConfig?.isFeeDue ? (waIncludeAmount ? "fee_due" : "fee_due_general") : waConfig?.triggerKey}
         title={waConfig?.title || "Send WhatsApp"}
         targetType="student"
         studentIds={uid ? [uid] : []}
-        initialParams={waConfig?.initialParams || {}}
+        initialParams={
+          waConfig?.isFeeDue
+            ? {
+                ...(waConfig.initialParams || {}),
+                amount: waIncludeAmount && waIncludePrevDues && waConfig?.withPrevAmount !== undefined
+                  ? waConfig.withPrevAmount
+                  : waConfig.initialParams?.amount,
+                period: waIncludeAmount && waIncludePrevDues && waConfig?.prevPeriod
+                  ? waConfig.prevPeriod
+                  : waConfig.initialParams?.period,
+              }
+            : (waConfig?.initialParams || {})
+        }
         paramFields={waConfig?.paramFields || []}
         headerText={waConfig?.isFeeDue ? "Fee Due Reminder" : (waConfig?.headerText || "")}
         buttonText={waConfig?.buttonText || ""}
         extraSection={
           waConfig?.isFeeDue ? (
-            <div
-              onClick={() => setWaIncludeAmount(v => !v)}
-              className={`flex items-center justify-between gap-3 p-3 rounded-xl border cursor-pointer transition ${waIncludeAmount ? "border-emerald-500/40 bg-emerald-500/10" : "border-(--border) bg-(--bg)"}`}
-            >
-              <div>
-                <p className="text-xs font-semibold text-(--text)">Include Pending Amount</p>
-                <p className="text-[11px] font-medium text-(--text-muted)">
-                  {waIncludeAmount ? "Sends exact Rs. due amount" : "Sends a gentle monthly fee reminder without amount"}
-                </p>
-              </div>
-              <button
-                type="button"
-                role="switch"
-                aria-checked={waIncludeAmount}
-                className={`relative w-9 h-5 p-0 border-0 rounded-full transition-colors shrink-0 ${waIncludeAmount ? "bg-emerald-600" : "bg-gray-300 dark:bg-gray-700"}`}
+            <div className="space-y-2.5">
+              <div
+                onClick={() => {
+                  const next = !waIncludeAmount;
+                  setWaIncludeAmount(next);
+                  if (!next) setWaIncludePrevDues(false);
+                }}
+                className={`flex items-center justify-between gap-3 p-3 rounded-xl border cursor-pointer transition ${waIncludeAmount ? "border-emerald-500/40 bg-emerald-500/10" : "border-(--border) bg-(--bg)"}`}
               >
-                <span className={`absolute top-0.5 w-4 h-4 rounded-full bg-white shadow transition-all ${waIncludeAmount ? "left-[18px]" : "left-0.5"}`} />
-              </button>
+                <div>
+                  <p className="text-xs font-semibold text-(--text)">Include Pending Amount</p>
+                  <p className="text-[11px] font-medium text-(--text-muted)">
+                    {waIncludeAmount ? "Sends exact Rs. due amount" : "Sends a gentle monthly fee reminder without amount"}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={waIncludeAmount}
+                  className={`relative w-9 h-5 p-0 border-0 rounded-full transition-colors shrink-0 ${waIncludeAmount ? "bg-emerald-600" : "bg-gray-300 dark:bg-gray-700"}`}
+                >
+                  <span className={`absolute top-0.5 w-4 h-4 rounded-full bg-white shadow transition-all ${waIncludeAmount ? "left-[18px]" : "left-0.5"}`} />
+                </button>
+              </div>
+              {waIncludeAmount && waConfig?.allowPrevToggle && (
+                <div
+                  onClick={() => setWaIncludePrevDues(v => !v)}
+                  className={`flex items-center justify-between gap-3 p-3 rounded-xl border cursor-pointer transition ${waIncludePrevDues ? "border-emerald-500/40 bg-emerald-500/10" : "border-(--border) bg-(--bg)"}`}
+                >
+                  <div>
+                    <p className="text-xs font-semibold text-(--text)">Include Previous Dues</p>
+                    <p className="text-[11px] font-medium text-(--text-muted)">
+                      {waIncludePrevDues
+                        ? `Adds earlier unpaid months & sets period to ${waConfig.prevPeriod}`
+                        : "Selected month due only"}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={waIncludePrevDues}
+                    className={`relative w-9 h-5 p-0 border-0 rounded-full transition-colors shrink-0 ${waIncludePrevDues ? "bg-emerald-600" : "bg-gray-300 dark:bg-gray-700"}`}
+                  >
+                    <span className={`absolute top-0.5 w-4 h-4 rounded-full bg-white shadow transition-all ${waIncludePrevDues ? "left-[18px]" : "left-0.5"}`} />
+                  </button>
+                </div>
+              )}
             </div>
           ) : null
         }
         sampleText={
           waConfig?.isFeeDue
             ? waIncludeAmount
-              ? `Dear Parent,\nTuition Fee of *Rs. ${waConfig.initialParams?.amount ?? 0}* for *${waConfig.initialParams?.studentName || "-"}* (Class ${waConfig.initialParams?.classSection || "-"}) for *${waConfig.initialParams?.period || "-"}* is due at *${waConfig.initialParams?.schoolName || "-"}*.\nKindly clear the dues on time to avoid late charges.\nThank You.`
+              ? `Dear Parent,\nTuition Fee of *Rs. ${waIncludePrevDues && waConfig?.withPrevAmount !== undefined ? waConfig.withPrevAmount : (waConfig.initialParams?.amount ?? 0)}* for *${waConfig.initialParams?.studentName || "-"}* (Class ${waConfig.initialParams?.classSection || "-"}) for *${waIncludePrevDues && waConfig?.prevPeriod ? waConfig.prevPeriod : (waConfig.initialParams?.period || "-")}* is due at *${waConfig.initialParams?.schoolName || "-"}*.\nKindly clear the dues on time to avoid late charges.\nThank You.`
               : `Dear Parent,\nThis is a gentle reminder that the *School Fee* for *${waConfig.initialParams?.studentName || "-"}* (Class ${waConfig.initialParams?.classSection || "-"}) for *${waConfig.initialParams?.period || "-"}* is currently pending at *${waConfig.initialParams?.schoolName || "-"}*.\nKindly clear the dues at your earliest convenience.\nThank you.`
             : waConfig?.sampleText || ""
         }

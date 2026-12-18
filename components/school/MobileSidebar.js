@@ -146,9 +146,20 @@ export default function MobileSidebar({ open, onClose, onChangePassword }) {
                             key={sub.href ?? sub.label}
                             href={subHref}
                             onClick={onClose}
-                            className="block px-3 py-1.5 rounded text-sm text-(--text-muted) hover:bg-(--primary-soft)"
+                            className={`flex items-center justify-between gap-2 px-3 py-1.5 rounded text-sm transition ${
+                              sub.highlight
+                                ? "font-semibold text-(--primary) bg-(--primary-soft)/60 hover:bg-(--primary-soft) border-l-2 border-(--primary)"
+                                : "text-(--text-muted) hover:bg-(--primary-soft)"
+                            }`}
                           >
-                            {sub.label}
+                            <span>{sub.label}</span>
+                            {sub.badge ? (
+                              <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-(--primary) text-white leading-none">
+                                {sub.badge}
+                              </span>
+                            ) : sub.highlight ? (
+                              <span className="w-1.5 h-1.5 rounded-full bg-(--primary) shrink-0" />
+                            ) : null}
                           </Link>
                         );
                       }
@@ -192,9 +203,20 @@ export default function MobileSidebar({ open, onClose, onChangePassword }) {
                                     key={page.href}
                                     href={`${basePath}/${page.href}`}
                                     onClick={onClose}
-                                    className="block px-3 py-1.5 rounded text-sm text-(--text-muted) hover:bg-(--primary-soft)"
+                                    className={`flex items-center justify-between gap-2 px-3 py-1.5 rounded text-sm transition ${
+                                      page.highlight
+                                        ? "font-semibold text-(--primary) bg-(--primary-soft)/60 hover:bg-(--primary-soft) border-l-2 border-(--primary)"
+                                        : "text-(--text-muted) hover:bg-(--primary-soft)"
+                                    }`}
                                   >
-                                    {page.label}
+                                    <span>{page.label}</span>
+                                    {page.badge ? (
+                                      <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-(--primary) text-white leading-none">
+                                        {page.badge}
+                                      </span>
+                                    ) : page.highlight ? (
+                                      <span className="w-1.5 h-1.5 rounded-full bg-(--primary) shrink-0" />
+                                    ) : null}
                                   </Link>
                                 );
                               })}
