@@ -298,6 +298,9 @@ export default function AdmitCardsPage() {
                         selectAll={selectAll} searchTerm={searchTerm} setSearchTerm={setSearchTerm}
                         onNext={goToDesign}
                         searched={searched}
+                        branch={branch}
+                        examTitle={examTitle}
+                        schoolUser={schoolUser}
                     />
                 ) : (
                     <DesignStep
@@ -359,7 +362,8 @@ function SelectionStep({
     termId, setTermId, terms,
     className, setClassName, section, setSection, classData, selectedClass,
     loadStudents, loading, students, filteredStudents, selectedIds,
-    toggleSelect, selectAll, searchTerm, setSearchTerm, onNext, searched
+    toggleSelect, selectAll, searchTerm, setSearchTerm, onNext, searched,
+    branch, examTitle, schoolUser
 }) {
     return (
         <div className="animate-in fade-in slide-in-from-bottom-4 duration-500 space-y-6">
@@ -525,9 +529,11 @@ function SelectionStep({
                             </div>
                         </div>
 
-                        <button onClick={onNext} className="btn-primary px-8 h-[44px] flex items-center gap-2 shadow-xl shadow-orange-500/10">
-                            Configure Layout <ArrowRight size={18} />
-                        </button>
+                        <div className="flex items-center gap-2">
+                            <button onClick={onNext} className="btn-primary px-8 h-[44px] flex items-center gap-2 shadow-xl shadow-orange-500/10">
+                                Configure Layout <ArrowRight size={18} />
+                            </button>
+                        </div>
                     </div>
                 </div>
             )}

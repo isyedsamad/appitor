@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import crypto from "crypto";
 import { adminDb } from "@/lib/firebaseAdmin";
 import { verifyUser } from "@/lib/verifyUser";
 import { FieldValue, Timestamp } from "firebase-admin/firestore";
@@ -14,6 +15,9 @@ export async function POST(req) {
       branchInfo,
       studentId,
       appId,
+      studentName = "",
+      className = "",
+      section = "",
       sessionId,
       months = [],
       flexibleItems = [],
@@ -29,6 +33,7 @@ export async function POST(req) {
     if (!ALLOWED_PAY_TYPES.includes(payType)) {
       return NextResponse.json({ message: "Invalid payment mode" }, { status: 400 });
     }
+    const paymentRefNo = payType !== "cash" ? String(payment.paymentRefNo || "").trim() : "";
 
     const user = await verifyUser(req, "fee.operations.manage", false, branch);
     const nowTs = Timestamp.now();
@@ -40,6 +45,7 @@ export async function POST(req) {
 
     const branchCode = branchInfo.branchCode || branchInfo.appitorCode || "BRN";
     let receiptNo = "";
+    let publicCode = crypto.randomBytes(7).toString("base64url");
     let isDuplicate = false;
 
     const schoolRef = adminDb.collection("schools").doc(user.schoolId);
@@ -105,6 +111,7 @@ export async function POST(req) {
 
       if (existingPaymentSnap?.exists) {
         receiptNo = existingPaymentSnap.data().receiptNo;
+        publicCode = existingPaymentSnap.data().publicCode || "";
         isDuplicate = true;
         return;
       }
@@ -306,6 +313,7 @@ export async function POST(req) {
         sessionId,
         receiptNo,
         paymentMode: payType,
+        ...(paymentRefNo ? { paymentRefNo } : {}),
         remark: payment.remark || "",
         createdAt: nowServer,
         createdDay: formatDate(),
@@ -317,8 +325,12 @@ export async function POST(req) {
 
       tx.set(paymentRef, {
         receiptNo,
+        publicCode,
         studentId,
         appId,
+        studentName,
+        className,
+        section,
         sessionId,
         collectedBy: { id: user.uid, name: user.name, role: user.role },
         items: allocations,
@@ -331,11 +343,26 @@ export async function POST(req) {
         },
         remark: payment.remark || "",
         paymentMode: payType,
+        ...(paymentRefNo ? { paymentRefNo } : {}),
+        createdAt: nowServer,
+      });
+
+      tx.set(adminDb.collection("public_receipts").doc(publicCode), {
+        schoolId: user.schoolId,
+        branchId: branch,
+        paymentId: paymentRef.id,
+        receiptNo,
         createdAt: nowServer,
       });
     });
 
-    return NextResponse.json({ success: true, receiptNo, duplicate: isDuplicate });
+    return NextResponse.json({
+      success: true,
+      receiptNo,
+      paymentId: paymentRef.id,
+      publicCode,
+      duplicate: isDuplicate,
+    });
   } catch (err) {
     console.error("Fee collect transaction error:", err);
     return NextResponse.json({ message: err.message || "Failed to collect fee" }, { status: 500 });

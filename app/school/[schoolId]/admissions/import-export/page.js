@@ -121,7 +121,7 @@ export default function ImportExportAdmissions() {
         motherName: "Mrs. Doe",
         gender: "Male",
         dob: "2015-05-15",
-        phone: "9876543210",
+        mobile: "9876543210",
         address: "New Delhi, India",
       },
     ]);
@@ -438,7 +438,7 @@ export default function ImportExportAdmissions() {
                         <td className="px-4 py-3 font-semibold">{r.name || ''}</td>
                         <td className="px-4 py-3 uppercase font-semibold text-[10px]">{r.gender || ''}</td>
                         <td className="px-4 py-3">{r.dob || ''}</td>
-                        <td className="px-4 py-3">{r.phone || ''}</td>
+                        <td className="px-4 py-3">{r.mobile || r.phone || ''}</td>
                         <td className="px-4 py-3">
                           <div className="flex items-center gap-2">
                             <button

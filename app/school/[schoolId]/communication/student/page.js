@@ -10,6 +10,7 @@ import { collection, doc, getDoc, getDocs, query, where } from "firebase/firesto
 import { db } from "@/lib/firebase";
 import { hasPermission } from "@/lib/school/permissionUtils";
 import { toast } from "react-toastify";
+import WhatsAppSendModal from "@/components/school/communication/WhatsAppSendModal";
 
 export default function StudentMessagingPage() {
   const { schoolUser, classData, sessionList, setLoading } = useSchool();
@@ -17,6 +18,9 @@ export default function StudentMessagingPage() {
   const currentPlan = branchInfo?.plan || schoolUser?.plan || "trial";
   const canManage = hasPermission(schoolUser, "communication.student.manage", false, currentPlan);
   const [sendPush, setSendPush] = useState(true);
+  const [sendWhatsApp, setSendWhatsApp] = useState(false);
+  const [waTarget, setWaTarget] = useState(null);
+  const [searched, setSearched] = useState(false);
   const [searchType, setSearchType] = useState("class"); // class | appId
   const [filters, setFilters] = useState({
     classId: "",
@@ -64,6 +68,7 @@ export default function StudentMessagingPage() {
           toast.error("Select class & section");
           return;
         }
+        setSearched(true);
         const ref = doc(
           db,
           "schools",
@@ -92,6 +97,7 @@ export default function StudentMessagingPage() {
           toast.error("Enter App ID");
           return;
         }
+        setSearched(true);
         const ref = query(collection(
           db,
           "schools",
@@ -187,8 +193,18 @@ export default function StudentMessagingPage() {
         body: form.body,
       });
       toast.success("Message sent");
+      const waPayload = sendWhatsApp ? {
+        uid: selectedStudent.uid,
+        name: selectedStudent.name,
+        className: selectedStudent.className,
+        section: selectedStudent.section,
+        title: form.title,
+        body: form.body,
+      } : null;
       setForm({ title: "", body: "" });
+      setSendWhatsApp(false);
       openMessage(selectedStudent);
+      if (waPayload) setWaTarget(waPayload);
     } finally {
       setLoading(false);
     }
@@ -277,6 +293,28 @@ export default function StudentMessagingPage() {
             </div>
           )}
         </div>
+        {!searched && (
+          <div className="flex flex-col items-center justify-center py-16 px-4 bg-(--bg-card) border border-dashed border-(--border) rounded-2xl text-center">
+            <div className="w-14 h-14 rounded-2xl bg-(--bg) border border-(--border) flex items-center justify-center text-(--text-muted) mb-4">
+              <Search size={24} />
+            </div>
+            <h3 className="text-base font-semibold text-(--text)">Search Students to Message</h3>
+            <p className="text-xs font-medium text-(--text-muted) mt-1 max-w-xs">
+              Select a class and section or enter a Student App ID above, then click <span className="text-(--primary) font-semibold">Search</span>.
+            </p>
+          </div>
+        )}
+        {searched && students.length === 0 && (
+          <div className="flex flex-col items-center justify-center py-16 px-4 bg-(--bg-card) border border-dashed border-(--border) rounded-2xl text-center">
+            <div className="w-14 h-14 rounded-2xl bg-(--bg) border border-(--border) flex items-center justify-center text-(--text-muted) mb-4">
+              <Users size={24} />
+            </div>
+            <h3 className="text-base font-semibold text-(--text)">No Students Found</h3>
+            <p className="text-xs font-medium text-(--text-muted) mt-1 max-w-xs">
+              No active students matched your search criteria. Try another class, section, or App ID.
+            </p>
+          </div>
+        )}
         {students.length > 0 && (
           <div className="bg-(--bg-card) border border-(--border) rounded-xl overflow-hidden">
             <div className="overflow-x-auto">
@@ -376,6 +414,31 @@ export default function StudentMessagingPage() {
                         </p>
                       </div>
                     </label>
+                    <div
+                      onClick={() => setSendWhatsApp(v => !v)}
+                      className={`flex items-center justify-between gap-3 border-2 rounded-lg px-4 py-3 cursor-pointer transition
+                        ${sendWhatsApp
+                          ? "border-emerald-500 bg-emerald-500/10"
+                          : "border-(--border)"
+                        }`}
+                    >
+                      <div className="flex flex-col">
+                        <p className="text-sm font-semibold text-emerald-700 flex items-center gap-1.5">
+                          <MessageSquare size={14} /> Send on WhatsApp
+                        </p>
+                        <p className="text-xs font-medium text-(--text-muted)">
+                          Open WhatsApp popup after clicking Send Message
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={sendWhatsApp}
+                        className={`relative w-9 h-5 p-0 border-0 rounded-full transition-colors shrink-0 ${sendWhatsApp ? "bg-emerald-600" : "bg-gray-300 dark:bg-gray-700"}`}
+                      >
+                        <span className={`absolute top-0.5 w-4 h-4 rounded-full bg-white shadow transition-all ${sendWhatsApp ? "left-[18px]" : "left-0.5"}`} />
+                      </button>
+                    </div>
                     <div className="flex justify-end gap-3 pt-3">
                       <button
                         onClick={() => setOpenModal(false)}
@@ -458,6 +521,26 @@ export default function StudentMessagingPage() {
           </div>
         )}
       </div>
+      <WhatsAppSendModal
+        open={Boolean(waTarget)}
+        onClose={() => setWaTarget(null)}
+        branch={branch}
+        triggerKey="general_notice"
+        title="Send Student Message on WhatsApp"
+        targetType="student"
+        studentIds={waTarget?.uid ? [waTarget.uid] : []}
+        initialParams={{
+          schoolName: schoolUser?.schoolName || "-",
+          title: waTarget?.title || "-",
+          message: String(waTarget?.body || "-").replace(/\s+/g, " ").trim(),
+        }}
+        paramFields={[
+          { key: "title", label: "Subject", index: 3 },
+          { key: "message", label: "Message", index: 4 },
+        ]}
+        headerText="School Notice"
+        sampleText={`Dear Parent,\nRegarding *${waTarget?.name || "-"}* (Class ${`${classData?.find(c => c.id === waTarget?.className)?.name || ""} ${classData?.find(c => c.id === waTarget?.className)?.sections?.find(s => s.id === waTarget?.section)?.name || ""}`.trim() || "-"}), please note the update on -\n*{{3}}*: {{4}}.\nThank you.`}
+      />
     </RequirePermission>
   );
 }

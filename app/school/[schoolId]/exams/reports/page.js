@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState, useMemo } from "react";
-import { Search, Loader2, ArrowUp, ArrowDown, ArrowUpDown, Download, Printer, BarChart3, PieChart as PieChartIcon, Users, Trophy } from "lucide-react";
+import { Search, Loader2, ArrowUp, ArrowDown, ArrowUpDown, Download, Printer, BarChart3, PieChart as PieChartIcon, Users, Trophy, MessageSquare } from "lucide-react";
 import RequirePermission from "@/components/school/RequirePermission";
 import { useSchool } from "@/context/SchoolContext";
 import { useBranch } from "@/context/BranchContext";
@@ -14,6 +14,7 @@ import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip as RechartsTooltip,
 import * as XLSX from "xlsx";
 import { generateReportPDF } from "@/lib/exports/exams/reportPdf";
 import { X } from "lucide-react";
+import WhatsAppSendModal from "@/components/school/communication/WhatsAppSendModal";
 
 const GRADE_COLORS = {
     "A": "#22c55e",
@@ -71,6 +72,8 @@ export default function ExamReportsPage() {
     const [sortConfig, setSortConfig] = useState({ key: 'rank', direction: 'asc' });
 
     const [showDownloadModal, setShowDownloadModal] = useState(false);
+    const [showResultWaModal, setShowResultWaModal] = useState(false);
+    const [includeOverallScore, setIncludeOverallScore] = useState(true);
     const [selectedReport, setSelectedReport] = useState(null); // null means Print All
     const [pdfOptions, setPdfOptions] = useState({ size: '1/2', copies: 2, showOfficeCopy: true });
 
@@ -550,7 +553,13 @@ export default function ExamReportsPage() {
                                 <h3 className="font-bold flex items-center gap-2">
                                     <Trophy size={18} className="text-(--primary)" /> Class Rankings
                                 </h3>
-                                <div className="flex gap-2 w-full sm:w-auto mt-3 sm:mt-0">
+                                <div className="flex flex-wrap gap-2 w-full sm:w-auto mt-3 sm:mt-0">
+                                    <button
+                                        onClick={() => setShowResultWaModal(true)}
+                                        className="btn-primary flex-1 sm:flex-none justify-center gap-2 text-sm px-4 bg-emerald-600 hover:bg-emerald-700 border-emerald-600 text-white"
+                                    >
+                                        <MessageSquare size={15} /> WhatsApp
+                                    </button>
                                     <button
                                         onClick={exportToExcel}
                                         className="btn-outline flex-1 sm:flex-none justify-center gap-2 text-sm px-4"
@@ -742,6 +751,52 @@ export default function ExamReportsPage() {
                     </div>
                 </div>
             )}
+            <WhatsAppSendModal
+                open={showResultWaModal}
+                onClose={() => setShowResultWaModal(false)}
+                branch={branch}
+                triggerKey="result_date"
+                title="Announce Exam Result on WhatsApp"
+                targetType="class"
+                classId={filters.classId}
+                sectionId={filters.sectionId}
+                initialParams={{
+                    examName: terms.find(t => t.id === filters.termId)?.name || "-",
+                    schoolName: schoolUser?.schoolName || "-",
+                }}
+                perStudentParams={Object.fromEntries(
+                    reports.map(r => [
+                        r.uid,
+                        { score: includeOverallScore ? `${r.percentage ?? 0}% (${r.overallGrade || "-"})` : "--" },
+                    ])
+                )}
+                extraSection={
+                    <div className="p-3 rounded-xl border border-(--border) bg-(--bg) flex items-center justify-between gap-3">
+                        <div>
+                            <p className="text-xs font-semibold text-(--text)">Include Overall Score</p>
+                            <p className="text-[11px] font-medium text-(--text-muted)">
+                                {includeOverallScore ? "Sends each student's percentage & grade" : "Sends '--' so parents check the App"}
+                            </p>
+                        </div>
+                        <button
+                            type="button"
+                            onClick={() => setIncludeOverallScore(prev => !prev)}
+                            className={`relative w-10 h-5 rounded-full transition-colors shrink-0 cursor-pointer ${
+                                includeOverallScore ? "bg-emerald-600" : "bg-(--border)"
+                            }`}
+                            aria-label="Toggle Include Overall Score"
+                        >
+                            <span
+                                className={`absolute top-0.5 w-4 h-4 rounded-full bg-white shadow transition-all ${
+                                    includeOverallScore ? "left-[22px]" : "left-0.5"
+                                }`}
+                            />
+                        </button>
+                    </div>
+                }
+                headerText="Exam Result"
+                sampleText={`The *${terms.find(t => t.id === filters.termId)?.name || "-"}* report card for *${reports[0]?.name || "-"}* (Class ${`${classData?.find(c => c.id === filters.classId)?.name || filters.classId || ""} ${classData?.find(c => c.id === filters.classId)?.sections?.find(s => s.id === filters.sectionId)?.name || filters.sectionId || ""}`.trim() || "-"}) has been published by *${schoolUser?.schoolName || "-"}*.\n*Overall Score: ${includeOverallScore ? (reports[0] ? `${reports[0].percentage ?? 0}% (${reports[0].overallGrade || "-"})` : "-") : "--"}*.\nCheck the App for subject-wise marks.\nThank You.`}
+            />
         </RequirePermission>
     );
 }

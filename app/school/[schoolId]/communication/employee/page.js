@@ -18,6 +18,7 @@ import { doc, getDoc } from "firebase/firestore";
 import { db } from "@/lib/firebase";
 import { hasPermission } from "@/lib/school/permissionUtils";
 import { toast } from "react-toastify";
+import WhatsAppSendModal from "@/components/school/communication/WhatsAppSendModal";
 
 export default function EmployeeMessagingPage() {
   const { schoolUser, employeeData, sessionList, setLoading } = useSchool();
@@ -25,6 +26,8 @@ export default function EmployeeMessagingPage() {
   const currentPlan = branchInfo?.plan || schoolUser?.plan || "trial";
   const canManage = hasPermission(schoolUser, "communication.employee.manage", false, currentPlan);
   const [sendPush, setSendPush] = useState(true);
+  const [sendWhatsApp, setSendWhatsApp] = useState(false);
+  const [waTarget, setWaTarget] = useState(null);
   const [employees, setEmployees] = useState([]);
   const [selectedEmployee, setSelectedEmployee] = useState(null);
   const [openModal, setOpenModal] = useState(false);
@@ -101,8 +104,16 @@ export default function EmployeeMessagingPage() {
         body: form.body,
       });
       toast.success("Message sent");
+      const waPayload = sendWhatsApp ? {
+        uid: selectedEmployee.uid,
+        name: selectedEmployee.name,
+        title: form.title,
+        body: form.body,
+      } : null;
       setForm({ title: "", body: "" });
+      setSendWhatsApp(false);
       openMessage(selectedEmployee);
+      if (waPayload) setWaTarget(waPayload);
     } finally {
       setLoading(false);
     }
@@ -135,7 +146,21 @@ export default function EmployeeMessagingPage() {
                 </tr>
               </thead>
               <tbody>
-                {employees.map((e) => (
+                {employees.length === 0 ? (
+                  <tr>
+                    <td colSpan={5} className="px-5 py-14 text-center">
+                      <div className="flex flex-col items-center justify-center">
+                        <div className="w-12 h-12 rounded-2xl bg-(--bg) border border-(--border) flex items-center justify-center text-(--text-muted) mb-3">
+                          <Briefcase size={22} />
+                        </div>
+                        <p className="text-sm font-semibold text-(--text)">No Employees Found</p>
+                        <p className="text-xs font-medium text-(--text-muted) mt-1">
+                          No staff members are registered in this branch yet.
+                        </p>
+                      </div>
+                    </td>
+                  </tr>
+                ) : employees.map((e) => (
                   <tr
                     key={e.uid}
                     className="border-t border-(--border) hover:bg-(--bg)"
@@ -226,6 +251,31 @@ export default function EmployeeMessagingPage() {
                         </p>
                       </div>
                     </label>
+                    <div
+                      onClick={() => setSendWhatsApp(v => !v)}
+                      className={`flex items-center justify-between gap-3 border-2 rounded-lg px-4 py-3 cursor-pointer transition
+                        ${sendWhatsApp
+                          ? "border-emerald-500 bg-emerald-500/10"
+                          : "border-(--border)"
+                        }`}
+                    >
+                      <div className="flex flex-col">
+                        <p className="text-sm font-semibold text-emerald-700 flex items-center gap-1.5">
+                          <MessageSquare size={14} /> Send on WhatsApp
+                        </p>
+                        <p className="text-xs font-medium text-(--text-muted)">
+                          Open WhatsApp popup after clicking Send Message
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={sendWhatsApp}
+                        className={`relative w-9 h-5 p-0 border-0 rounded-full transition-colors shrink-0 ${sendWhatsApp ? "bg-emerald-600" : "bg-gray-300 dark:bg-gray-700"}`}
+                      >
+                        <span className={`absolute top-0.5 w-4 h-4 rounded-full bg-white shadow transition-all ${sendWhatsApp ? "left-[18px]" : "left-0.5"}`} />
+                      </button>
+                    </div>
                     <div className="flex justify-end gap-3 pt-3">
                       <button
                         onClick={() => setOpenModal(false)}
@@ -314,6 +364,26 @@ export default function EmployeeMessagingPage() {
           </div>
         )}
       </div>
+      <WhatsAppSendModal
+        open={Boolean(waTarget)}
+        onClose={() => setWaTarget(null)}
+        branch={branch}
+        triggerKey="general_notice"
+        title="Send Employee Message on WhatsApp"
+        targetType="staff"
+        employeeIds={waTarget?.uid ? [waTarget.uid] : []}
+        initialParams={{
+          schoolName: schoolUser?.schoolName || "-",
+          title: waTarget?.title || "-",
+          message: String(waTarget?.body || "-").replace(/\s+/g, " ").trim(),
+        }}
+        paramFields={[
+          { key: "title", label: "Subject", index: 3 },
+          { key: "message", label: "Message", index: 4 },
+        ]}
+        headerText="School Notice"
+        sampleText={`Dear Parent,\nRegarding *${waTarget?.name || "-"}* (Class -), please note the update on -\n*{{3}}*: {{4}}.\nThank you.`}
+      />
     </RequirePermission>
   );
 }

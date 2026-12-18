@@ -6,10 +6,11 @@ import { fetchSchoolBranches } from "@/lib/admin/branchService";
 import AddBranchModal from "../../branches/AddBranchModal";
 import EditBranchModal from "../../branches/EditBranchModal";
 import EditSchoolModal from "../EditSchoolModal";
+import WhatsAppPointsModal from "../../branches/WhatsAppPointsModal";
 import Link from "next/link";
 import {
   Pencil, Lock, LockOpen, Plus, Mail, Phone, User, Building2,
-  Users, Calendar, BadgeCheck, MapPin, GitBranch
+  Users, Calendar, BadgeCheck, MapPin, GitBranch, Coins
 } from "lucide-react";
 import secureAxios from "@/lib/secureAxios";
 import { toast } from "react-toastify";
@@ -25,6 +26,7 @@ export default function ViewSchoolPage() {
   const [openAddBranch, setOpenAddBranch] = useState(false);
   const [openEditBranch, setOpenEditBranch] = useState(false);
   const [selectedBranch, setSelectedBranch] = useState(null);
+  const [waModalBranch, setWaModalBranch] = useState(null);
   const [openEditSchool, setOpenEditSchool] = useState(false);
 
   async function load() {
@@ -172,6 +174,7 @@ export default function ViewSchoolPage() {
                   <tr>
                     <th className="px-6 py-4">Branch Detail</th>
                     <th className="px-6 py-4">Tactical Plan</th>
+                    <th className="px-6 py-4">WA Points</th>
                     <th className="px-6 py-4">Status</th>
                     <th className="px-6 py-4 text-right">Actions</th>
                   </tr>
@@ -192,25 +195,39 @@ export default function ViewSchoolPage() {
                         </span>
                       </td>
                       <td className="px-6 py-4">
+                        <span className="px-2.5 py-1 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-emerald-600 font-bold text-xs">
+                          {Number(b.whatsappPoints || 0).toLocaleString()}
+                        </span>
+                      </td>
+                      <td className="px-6 py-4">
                         <span className={`px-2 py-1 rounded-lg text-[10px] font-bold uppercase ${b.status === 'active' ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'}`}>
                           {b.status}
                         </span>
                       </td>
                       <td className="px-6 py-4 text-right">
-                        <button
-                          onClick={() => {
-                            setSelectedBranch(b);
-                            setOpenEditBranch(true);
-                          }}
-                          className="p-1.5 rounded-lg border border-(--border) hover:bg-(--primary-soft) hover:text-(--primary) transition"
-                        >
-                          <Pencil size={14} />
-                        </button>
+                        <div className="flex justify-end gap-2">
+                          <button
+                            title="Manage WhatsApp Points"
+                            onClick={() => setWaModalBranch(b)}
+                            className="p-1.5 rounded-lg border border-emerald-500/20 bg-emerald-500/10 text-emerald-600 hover:bg-emerald-600 hover:text-white transition"
+                          >
+                            <Coins size={14} />
+                          </button>
+                          <button
+                            onClick={() => {
+                              setSelectedBranch(b);
+                              setOpenEditBranch(true);
+                            }}
+                            className="p-1.5 rounded-lg border border-(--border) hover:bg-(--primary-soft) hover:text-(--primary) transition"
+                          >
+                            <Pencil size={14} />
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   )) : (
                     <tr>
-                      <td colSpan={3} className="px-6 py-8 text-center text-muted italic">
+                      <td colSpan={5} className="px-6 py-8 text-center text-muted italic">
                         No branches registered yet.
                       </td>
                     </tr>
@@ -243,6 +260,11 @@ export default function ViewSchoolPage() {
         branch={selectedBranch}
         onClose={() => setOpenEditBranch(false)}
         onUpdate={load}
+      />
+      <WhatsAppPointsModal
+        branch={waModalBranch}
+        onClose={() => setWaModalBranch(null)}
+        onSuccess={load}
       />
     </div>
   );

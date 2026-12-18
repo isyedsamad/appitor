@@ -9,8 +9,10 @@ import {
   Percent,
   AlertTriangle,
   Search,
+  SearchX,
   FileText,
   FileSpreadsheet,
+  Calendar,
 } from "lucide-react";
 import {
   PieChart,
@@ -33,8 +35,8 @@ import RequirePermission from "@/components/school/RequirePermission";
 import { toast } from "react-toastify";
 import { formatMonth, formatMonthMMYYYYToYYYYMM } from "@/lib/dateUtils";
 import { buildMonthsForSession } from "@/lib/school/fees/monthUtil";
-import { generateFinanceReportPDF } from "@/lib/exports/finance/exportFinanceReportPdf";
 import { exportFinanceReportToExcel } from "@/lib/exports/finance/exportFinanceReportExcel";
+import FinancePdfReportsModal from "@/components/school/finance/FinancePdfReportsModal";
 import { canManage } from "@/lib/school/permissionUtils";
 
 const COLORS = ["#10b981", "#3b82f6", "#f59e0b", "#ef4444", "#8b5cf6", "#ec4899"];
@@ -49,9 +51,12 @@ export default function FinanceReportsPage() {
   const [filter, setFilter] = useState("all");
   const [trend, setTrend] = useState([]);
   const [pieData, setPieData] = useState([]);
+  const [searched, setSearched] = useState(false);
+  const [showPdfModal, setShowPdfModal] = useState(false);
 
   const loadMonth = async () => {
     setLoading(true);
+    setSearched(true);
     try {
       const ref = doc(
         db,
@@ -68,7 +73,6 @@ export default function FinanceReportsPage() {
       if (!snap.exists()) {
         setSummary(null);
         setTrend([]);
-        toast.error("No data found for this month!");
         return;
       }
       const data = snap.data();
@@ -90,8 +94,12 @@ export default function FinanceReportsPage() {
   };
 
   const loadSession = async () => {
-    if (sessionId == "") return;
+    if (sessionId == "") {
+      toast.info("Please select an academic session");
+      return;
+    }
     setLoading(true);
+    setSearched(true);
     try {
       const session = sessionList.find((s) => s.id === sessionId);
       const months = buildMonthsForSession(session);
@@ -124,6 +132,11 @@ export default function FinanceReportsPage() {
       });
       const results = await Promise.all(fetchPromises);
       const rows = results.filter(Boolean);
+      if (rows.length === 0) {
+        setSummary(null);
+        setTrend([]);
+        return;
+      }
       const totals = rows.reduce(
         (a, b) => ({
           collections: (a.collections || 0) + (b.collections?.total || 0),
@@ -240,6 +253,7 @@ export default function FinanceReportsPage() {
                     setMode(t);
                     setSummary(null);
                     setTrend([]);
+                    setSearched(false);
                   }}
                   className={`px-4 py-2 text-xs font-bold rounded-md transition-all ${mode === t
                     ? "bg-(--primary) text-white shadow-sm"
@@ -261,7 +275,13 @@ export default function FinanceReportsPage() {
                 type="month"
                 className="input w-full h-10"
                 value={month && formatMonthMMYYYYToYYYYMM(month)}
-                onChange={(e) => setMonth(formatMonth(new Date(e.target.value)))}
+                onChange={(e) => {
+                  if (!e.target.value) return;
+                  setMonth(formatMonth(new Date(e.target.value)));
+                  setSummary(null);
+                  setTrend([]);
+                  setSearched(false);
+                }}
               />
             </div>
           ) : (
@@ -270,7 +290,12 @@ export default function FinanceReportsPage() {
               <select
                 className="input w-full h-10"
                 value={sessionId}
-                onChange={(e) => setSessionId(e.target.value)}
+                onChange={(e) => {
+                  setSessionId(e.target.value);
+                  setSummary(null);
+                  setTrend([]);
+                  setSearched(false);
+                }}
               >
                 <option value="">Select Session</option>
                 {sessionList.map((s) => (
@@ -284,26 +309,66 @@ export default function FinanceReportsPage() {
           </button>
 
           <div className="flex items-center justify-end gap-1">
-            <div className="flex items-center gap-1 bg-(--bg-card) rounded-lg border border-(--border) w-fit">
+            <div className="flex items-center gap-1 bg-(--bg-card) rounded-lg border border-(--border) p-1 w-fit">
               <button
-                onClick={() => generateFinanceReportPDF({ schoolName: schoolUser?.schoolName, branchInfo, summary, trend, mode, label: mode === 'month' ? month : sessionId })}
-                className="p-2 text-(--text-muted) hover:text-(--primary) hover:bg-(--primary-soft) rounded-md transition-all"
-                title="Export PDF"
-                disabled={!summary}
+                type="button"
+                onClick={() => setShowPdfModal(true)}
+                className="px-3 py-2 text-xs font-semibold text-(--primary) bg-(--primary-soft) hover:bg-(--primary) hover:text-white rounded-md transition-all flex items-center gap-1.5 cursor-pointer"
+                title="PDF Reports"
               >
-                <FileText size={18} /> PDF
+                <FileText size={15} /> PDF Reports
               </button>
               <button
+                type="button"
                 onClick={() => exportFinanceReportToExcel({ summary, trend, mode, label: mode === 'month' ? month : sessionId, branchInfo })}
-                className="p-2 text-(--text-muted) hover:text-green-600 hover:bg-(--status-p-bg) rounded-md transition-all"
+                className="px-3 py-2 text-xs font-semibold text-(--text-muted) hover:text-green-600 hover:bg-(--status-p-bg) rounded-md transition-all flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
                 title="Export Excel"
                 disabled={!summary}
               >
-                <FileSpreadsheet size={18} /> Excel
+                <FileSpreadsheet size={15} /> Excel
               </button>
             </div>
           </div>
         </div>
+
+        {!summary && !searched && (
+          <div className="bg-(--bg-card) border border-(--border) rounded-2xl p-10 text-center flex flex-col items-center">
+            <div className="w-14 h-14 rounded-2xl bg-(--primary-soft) border border-(--primary)/20 text-(--primary) flex items-center justify-center mb-4">
+              <BarChart3 size={28} />
+            </div>
+            <h3 className="text-base font-semibold text-(--text)">Analyze Financial Performance</h3>
+            <p className="text-xs font-medium text-(--text-muted) mt-1 max-w-md leading-relaxed">
+              Select a {mode === "month" ? "month" : "session"} above and click <strong>Analyze</strong> to inspect fee collections, refunds, expenses, payment mode breakdown, and exportable PDF or Excel reports.
+            </p>
+            <div className="mt-5 flex flex-wrap items-center justify-center gap-2 text-[11px] font-semibold">
+              <span className="px-3 py-1.5 rounded-full bg-(--bg) border border-(--border) text-(--text-muted) flex items-center gap-1.5">
+                <Calendar size={12} className="text-(--primary)" /> Monthly &amp; Session Trends
+              </span>
+              <span className="px-3 py-1.5 rounded-full bg-(--bg) border border-(--border) text-(--text-muted) flex items-center gap-1.5">
+                <IndianRupee size={12} className="text-(--primary)" /> Cash vs Online Split
+              </span>
+              <span className="px-3 py-1.5 rounded-full bg-(--bg) border border-(--border) text-(--text-muted) flex items-center gap-1.5">
+                <FileSpreadsheet size={12} className="text-(--primary)" /> PDF &amp; Excel Export
+              </span>
+            </div>
+          </div>
+        )}
+
+        {!summary && searched && (
+          <div className="bg-(--bg-card) border border-(--border) rounded-2xl p-10 text-center flex flex-col items-center">
+            <div className="w-14 h-14 rounded-2xl bg-amber-500/10 border border-amber-500/20 text-amber-600 flex items-center justify-center mb-4">
+              <SearchX size={28} />
+            </div>
+            <h3 className="text-base font-semibold text-(--text)">No Financial Records Found</h3>
+            <p className="text-xs font-medium text-(--text-muted) mt-1 max-w-md leading-relaxed">
+              No fee collections, refunds, or expense entries were recorded for{" "}
+              <span className="font-semibold text-(--text)">
+                {mode === "month" ? month : `Session ${sessionId}`}
+              </span>
+              . Try another {mode === "month" ? "month" : "academic session"} or switch view mode above.
+            </p>
+          </div>
+        )}
 
         {summary && (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -437,6 +502,13 @@ export default function FinanceReportsPage() {
           </div>
         )}
       </div>
+      <FinancePdfReportsModal
+        open={showPdfModal}
+        onClose={() => setShowPdfModal(false)}
+        initialMonth={month}
+        initialSessionId={sessionId}
+        prefetchedFinance={summary ? { mode, label: mode === "month" ? month : sessionId, summary, trend } : null}
+      />
     </RequirePermission>
   );
 }

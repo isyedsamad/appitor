@@ -1,10 +1,11 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Plus, GitBranch, Pencil, Lock, LockOpen } from "lucide-react";
+import { Plus, GitBranch, Pencil, Lock, LockOpen, Coins } from "lucide-react";
 import { fetchBranches } from "@/lib/admin/branchService";
 import AddBranchModal from "./AddBranchModal";
 import EditBranchModal from "./EditBranchModal";
+import WhatsAppPointsModal from "./WhatsAppPointsModal";
 import Link from "next/link";
 import { useSuperAdmin } from "@/context/SuperAdminContext";
 import { useTheme } from "next-themes";
@@ -18,6 +19,7 @@ export default function BranchesPage() {
   const [open, setOpen] = useState(false);
   const [openEdit, setOpenEdit] = useState(false);
   const [selectedBranch, setSelectedBranch] = useState(null);
+  const [waModalBranch, setWaModalBranch] = useState(null);
   const changeStatus = async (schoolId, branchId, isActive) => {
     setLoading(true);
     try {
@@ -64,6 +66,7 @@ export default function BranchesPage() {
                 <th className="px-4 py-4">Code</th>
                 <th className="px-4 py-4">Location</th>
                 <th className="px-4 py-4">Tactical Plan</th>
+                <th className="px-4 py-4">WA Points</th>
                 <th className="px-4 py-4">Status</th>
                 <th className="px-4 py-4 text-right">Actions</th>
               </tr>
@@ -93,6 +96,11 @@ export default function BranchesPage() {
                     </span>
                   </td>
                   <td className="px-4 py-3">
+                    <span className="px-2.5 py-1 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-emerald-600 font-bold text-xs">
+                      {Number(b.whatsappPoints || 0).toLocaleString()}
+                    </span>
+                  </td>
+                  <td className="px-4 py-3">
                     <span
                       className={`px-2 py-1 rounded-md text-[10px] font-bold uppercase ${b.status == 'active' ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'
                         }`}
@@ -102,6 +110,13 @@ export default function BranchesPage() {
                   </td>
                   <td className="px-4 py-3">
                     <div className="flex justify-end gap-2">
+                      <button
+                        title="Manage WhatsApp Points"
+                        className="action-btn text-emerald-600 border-emerald-500/20 bg-emerald-500/10 hover:bg-emerald-600 hover:text-white"
+                        onClick={() => setWaModalBranch(b)}
+                      >
+                        <Coins size={14} />
+                      </button>
                       {b.status == 'active' ? (
                         <button className="action-btn text-rose-500 border-rose-200 hover:bg-rose-50" onClick={() => { changeStatus(b.schoolId, b.id, true) }}><Lock size={14} /></button>
                       ) : (
@@ -123,7 +138,7 @@ export default function BranchesPage() {
               {branches.length === 0 && (
                 <tr>
                   <td
-                    colSpan={5}
+                    colSpan={7}
                     className="px-4 py-8 text-center text-muted"
                   >
                     No branches created yet
@@ -146,6 +161,16 @@ export default function BranchesPage() {
         branch={selectedBranch}
         onClose={() => setOpenEdit(false)}
         onUpdate={async () => {
+          setLoading(true);
+          const data = await fetchBranches();
+          setBranches(data);
+          setLoading(false);
+        }}
+      />
+      <WhatsAppPointsModal
+        branch={waModalBranch}
+        onClose={() => setWaModalBranch(null)}
+        onSuccess={async () => {
           setLoading(true);
           const data = await fetchBranches();
           setBranches(data);

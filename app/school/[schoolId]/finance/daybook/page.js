@@ -16,6 +16,8 @@ import {
   FileText,
   FileSpreadsheet,
   History,
+  Search,
+  SearchX,
 } from "lucide-react";
 import { doc, getDoc } from "firebase/firestore";
 import { db } from "@/lib/firebase";
@@ -25,8 +27,8 @@ import RequirePermission from "@/components/school/RequirePermission";
 import { toast } from "react-toastify";
 import { formatDate } from "@/lib/dateUtils";
 import { canManage } from "@/lib/school/permissionUtils";
-import { generateDayBookPDF } from "@/lib/exports/finance/exportDayBookPdf";
 import { exportDayBookToExcel } from "@/lib/exports/finance/exportDayBookExcel";
+import FinancePdfReportsModal from "@/components/school/finance/FinancePdfReportsModal";
 import {
   PieChart,
   Pie,
@@ -49,10 +51,13 @@ export default function DayBookPage() {
 
   const [selectedDate, setSelectedDate] = useState(new Date());
   const [dayBook, setDayBook] = useState(null);
+  const [searched, setSearched] = useState(false);
+  const [showPdfModal, setShowPdfModal] = useState(false);
 
   const loadDayBook = async (dateObj) => {
     const key = formatDate(dateObj);
     setLoading(true);
+    setSearched(true);
 
     try {
       const ref = doc(
@@ -119,50 +124,66 @@ export default function DayBookPage() {
                 className="input h-10"
                 value={selectedDate.toISOString().split("T")[0]}
                 onChange={(e) => {
+                  if (!e.target.value) return;
                   const d = new Date(e.target.value);
                   setSelectedDate(d);
-                  loadDayBook(d);
+                  setDayBook(null);
+                  setSearched(false);
                 }}
               />
             </div>
-            {editable && (
+            <button
+              type="button"
+              onClick={() => loadDayBook(selectedDate)}
+              className="btn-primary h-10 px-4 flex gap-2 items-center cursor-pointer"
+            >
+              <Search size={16} />
+              Search
+            </button>
+            <div className="flex items-center justify-end gap-1 bg-(--bg-card) rounded-lg border border-(--border) p-1">
               <button
-                onClick={() => loadDayBook(selectedDate)}
-                className="btn-outline h-10 px-4 flex gap-2 items-center"
+                type="button"
+                onClick={() => setShowPdfModal(true)}
+                className="px-3 py-2 text-xs font-semibold text-(--primary) bg-(--primary-soft) hover:bg-(--primary) hover:text-white rounded-md transition-all flex items-center gap-1.5 cursor-pointer"
+                title="PDF Reports"
               >
-                <RefreshCcw size={16} />
-                Sync
-              </button>
-            )}
-            <div className="flex items-center justify-end gap-1 bg-(--bg-card) rounded-lg border border-(--border)">
-              <button
-                onClick={() => generateDayBookPDF({ schoolName: schoolUser?.schoolName, branchInfo, dayData: dayBook, selectedDate })}
-                className="p-2 text-(--text-muted) hover:text-(--primary) hover:bg-(--primary-soft) rounded-md transition-all tooltip"
-                title="Export PDF"
-                disabled={!dayBook}
-              >
-                <FileText size={18} /> PDF
+                <FileText size={15} /> PDF Reports
               </button>
               <button
+                type="button"
                 onClick={() => exportDayBookToExcel({ dayData: dayBook, branchInfo, selectedDate })}
-                className="p-2 text-(--text-muted) hover:text-green-600 hover:bg-(--status-p-bg) rounded-md transition-all tooltip"
+                className="px-3 py-2 text-xs font-semibold text-(--text-muted) hover:text-green-600 hover:bg-(--status-p-bg) rounded-md transition-all flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
                 title="Export Excel"
                 disabled={!dayBook}
               >
-                <FileSpreadsheet size={18} /> Excel
+                <FileSpreadsheet size={15} /> Excel
               </button>
             </div>
           </div>
         </div>
 
-        {!dayBook && (
-          <div className="bg-(--bg-card) border border-(--border) rounded-2xl py-20 text-center shadow-sm">
-            <div className="max-w-xs mx-auto space-y-3">
-              <div className="w-16 h-16 bg-(--bg-soft) rounded-full flex items-center justify-center mx-auto text-(--text-muted)">
-                <Calendar size={32} />
-              </div>
-              <p className="text-(--text-muted) font-medium">No transactions recorded for {selectedDate.toDateString()}</p>
+        {!dayBook && !searched && (
+          <div className="bg-(--bg-card) border border-(--border) rounded-2xl p-10 text-center flex flex-col items-center">
+            <div className="w-14 h-14 rounded-2xl bg-(--primary-soft) border border-(--primary)/20 text-(--primary) flex items-center justify-center mb-4">
+              <Calendar size={28} />
             </div>
+            <h3 className="text-base font-semibold text-(--text)">View Daily Financial Day Book</h3>
+            <p className="text-xs font-medium text-(--text-muted) mt-1 max-w-md leading-relaxed">
+              Select a date above and click <strong>Search</strong> to inspect daily fee collections, refunds, expenses, payment mode distribution, and net cash balance.
+            </p>
+          </div>
+        )}
+
+        {!dayBook && searched && (
+          <div className="bg-(--bg-card) border border-(--border) rounded-2xl p-10 text-center flex flex-col items-center">
+            <div className="w-14 h-14 rounded-2xl bg-amber-500/10 border border-amber-500/20 text-amber-600 flex items-center justify-center mb-4">
+              <SearchX size={28} />
+            </div>
+            <h3 className="text-base font-semibold text-(--text)">No Transactions Recorded</h3>
+            <p className="text-xs font-medium text-(--text-muted) mt-1 max-w-md leading-relaxed">
+              No fee collections, refunds, or expenses were recorded for{" "}
+              <span className="font-semibold text-(--text)">{selectedDate.toDateString()}</span>.
+            </p>
           </div>
         )}
 
@@ -287,6 +308,12 @@ export default function DayBookPage() {
           </>
         )}
       </div>
+      <FinancePdfReportsModal
+        open={showPdfModal}
+        onClose={() => setShowPdfModal(false)}
+        initialDate={selectedDate}
+        prefetchedDayBook={dayBook}
+      />
     </RequirePermission>
   );
 }

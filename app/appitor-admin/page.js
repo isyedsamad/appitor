@@ -8,10 +8,15 @@ import {
   Activity,
   ArrowUpRight,
   TrendingUp,
-  Landmark
+  Landmark,
+  Coins,
+  CheckCircle2,
+  XCircle
 } from "lucide-react";
 import { fetchDashboardStats } from "@/lib/admin/dashboardService";
 import Link from "next/link";
+import secureAxios from "@/lib/secureAxios";
+import { toast } from "react-toastify";
 
 export default function AdminDashboard() {
   const [stats, setStats] = useState({
@@ -22,11 +27,36 @@ export default function AdminDashboard() {
     totalRoles: "00",
   });
   const [loading, setLoading] = useState(true);
+  const [waRequests, setWaRequests] = useState([]);
+  const [processingReqId, setProcessingReqId] = useState("");
+
+  async function loadWaRequests() {
+    try {
+      const res = await secureAxios.get("/api/admin/whatsapp/recharge-requests");
+      setWaRequests(res.data.requests || []);
+    } catch {}
+  }
+
+  async function handleWaRequest(requestId, action) {
+    setProcessingReqId(requestId);
+    try {
+      await secureAxios.post("/api/admin/whatsapp/recharge-requests", { requestId, action });
+      toast.success(action === "approve" ? "WhatsApp Points credited!" : "Request rejected", { theme: "colored" });
+      await loadWaRequests();
+    } catch (err) {
+      toast.error(err?.response?.data?.message || "Failed to process request", { theme: "colored" });
+    } finally {
+      setProcessingReqId("");
+    }
+  }
 
   useEffect(() => {
     async function loadStats() {
       try {
-        const data = await fetchDashboardStats();
+        const [data] = await Promise.all([
+          fetchDashboardStats(),
+          loadWaRequests(),
+        ]);
         if (data) {
           setStats(data);
         }
@@ -138,6 +168,82 @@ export default function AdminDashboard() {
               <ActionItem label="Admin Provision" href="/appitor-admin/users" icon={Users} color="accent" />
             </div>
           </div>
+        </div>
+      </div>
+
+      <div className="rounded-[1.5rem] bg-[var(--bg-card)] border border-[var(--border)] shadow-sm overflow-hidden">
+        <div className="px-6 py-4 border-b border-[var(--border)] bg-[var(--bg)]/50 flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <Coins size={18} className="text-emerald-600" />
+            <h2 className="font-bold text-sm text-[var(--text)]">WhatsApp Points Recharge Requests</h2>
+          </div>
+          <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-500/10 text-emerald-700 border border-emerald-500/20">
+            {waRequests.filter(r => r.status === "pending").length} Pending
+          </span>
+        </div>
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead className="bg-[var(--bg)]/40 border-b border-[var(--border)] text-[10px] font-bold uppercase text-[var(--text-muted)] text-left">
+              <tr>
+                <th className="px-6 py-3">School &amp; Branch</th>
+                <th className="px-6 py-3">Plan</th>
+                <th className="px-6 py-3">Amount</th>
+                <th className="px-6 py-3">Points</th>
+                <th className="px-6 py-3">Requested By</th>
+                <th className="px-6 py-3">Status</th>
+                <th className="px-6 py-3 text-right">Action</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[var(--border)] text-xs">
+              {waRequests.length === 0 ? (
+                <tr>
+                  <td colSpan={7} className="px-6 py-8 text-center text-[var(--text-muted)] font-medium">
+                    No WhatsApp recharge requests yet.
+                  </td>
+                </tr>
+              ) : waRequests.map(r => (
+                <tr key={r.id} className="hover:bg-[var(--bg)]/50">
+                  <td className="px-6 py-3">
+                    <p className="font-semibold text-[var(--text)]">{r.schoolName}</p>
+                    <p className="text-[11px] text-[var(--text-muted)] font-medium">{r.branchName}</p>
+                  </td>
+                  <td className="px-6 py-3 font-medium text-[var(--text)]">{r.planName}</td>
+                  <td className="px-6 py-3 font-semibold text-[var(--text)]">₹{r.amount}</td>
+                  <td className="px-6 py-3 font-bold text-emerald-600">+{Number(r.points || 0).toLocaleString()} pts</td>
+                  <td className="px-6 py-3 font-medium text-[var(--text-muted)]">{r.requestedBy?.name || "-"}</td>
+                  <td className="px-6 py-3">
+                    <span className={`px-2 py-0.5 rounded-full text-[10px] font-semibold uppercase ${r.status === "approved" ? "bg-emerald-500/10 text-emerald-700" : r.status === "rejected" ? "bg-red-500/10 text-red-600" : "bg-amber-500/10 text-amber-700"}`}>
+                      {r.status}
+                    </span>
+                  </td>
+                  <td className="px-6 py-3 text-right">
+                    {r.status === "pending" ? (
+                      <div className="flex items-center justify-end gap-2">
+                        <button
+                          type="button"
+                          disabled={processingReqId === r.id}
+                          onClick={() => handleWaRequest(r.id, "approve")}
+                          className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                        >
+                          <CheckCircle2 size={13} /> Approve
+                        </button>
+                        <button
+                          type="button"
+                          disabled={processingReqId === r.id}
+                          onClick={() => handleWaRequest(r.id, "reject")}
+                          className="px-2.5 py-1.5 rounded-lg border border-red-500/20 bg-red-500/10 text-red-600 hover:bg-red-600 hover:text-white font-semibold flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                        >
+                          <XCircle size={13} /> Reject
+                        </button>
+                      </div>
+                    ) : (
+                      <span className="text-[11px] font-medium text-[var(--text-muted)]">{r.approvedBy || "-"}</span>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         </div>
       </div>
     </div>

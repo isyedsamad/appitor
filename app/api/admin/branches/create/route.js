@@ -27,6 +27,7 @@ export async function POST(req) {
       plan: plan || "core",
       employeeCounter: 0,
       studentCounter: 0,
+      whatsappPoints: 0,
       branchCode: branchCode || "",
       city: city || "",
       state: state || "",

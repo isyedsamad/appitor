@@ -31,8 +31,9 @@ export async function POST(req) {
       .collection("exam_setups");
     const batch = adminDb.batch();
     const now = FieldValue.serverTimestamp();
-    for (const row of rows) {
-      const { subjectId, markingType, maxMarks, examDate } = row;
+    for (let i = 0; i < rows.length; i++) {
+      const row = rows[i];
+      const { subjectId, markingType, maxMarks, examDate, order } = row;
       if (!subjectId || !markingType) continue;
       if (!["grades", "marks"].includes(markingType)) continue;
       const cleanMaxMarks = (markingType === "marks" && maxMarks && Number(maxMarks) > 0) ? Number(maxMarks) : null;
@@ -49,6 +50,7 @@ export async function POST(req) {
           markingType,
           maxMarks: cleanMaxMarks,
           examDate: examDate || null,
+          order: typeof order === "number" ? order : i,
           updatedAt: now,
           updatedBy: user.uid,
           createdAt: FieldValue.serverTimestamp(),
@@ -175,6 +177,66 @@ export async function DELETE(req) {
     );
   } catch (err) {
     console.error("EXAM SETUP DELETE ERROR:", err);
+    return NextResponse.json(
+      { message: err.message || "Internal server error" },
+      { status: 500 }
+    );
+  }
+}
+
+export async function PATCH(req) {
+  try {
+    const user = await verifyUser(req, "exam.setup.manage");
+    const isAdmin = user.role?.toLowerCase() === 'admin' || user.role?.toLowerCase() === 'management';
+    if (!isAdmin) {
+      return NextResponse.json(
+        { message: "You are not allowed to reorder exam setup" },
+        { status: 403 }
+      );
+    }
+    const body = await req.json();
+    const { branch, session, termId, classId, sectionId, orderList } = body;
+    if (!branch || !session || !termId || !classId || !sectionId || !Array.isArray(orderList) || orderList.length === 0) {
+      return NextResponse.json(
+        { message: "Invalid order payload" },
+        { status: 400 }
+      );
+    }
+    const setupRef = adminDb
+      .collection("schools")
+      .doc(user.schoolId)
+      .collection("branches")
+      .doc(branch)
+      .collection("exams")
+      .doc("items")
+      .collection("exam_setups");
+    const docRefs = orderList.map(item =>
+      setupRef.doc(`${session}::${termId}::${classId}::${sectionId}::${item.subjectId}`)
+    );
+    const snaps = await adminDb.getAll(...docRefs);
+    const batch = adminDb.batch();
+    const now = FieldValue.serverTimestamp();
+    let updatedCount = 0;
+    snaps.forEach((snap, idx) => {
+      if (!snap.exists) return;
+      const nextOrder = Number(orderList[idx]?.order ?? idx);
+      if (snap.data()?.order === nextOrder) return;
+      batch.update(snap.ref, {
+        order: nextOrder,
+        updatedAt: now,
+        updatedBy: user.uid,
+      });
+      updatedCount++;
+    });
+    if (updatedCount > 0) {
+      await batch.commit();
+    }
+    return NextResponse.json(
+      { message: "Subject order saved", updatedCount },
+      { status: 200 }
+    );
+  } catch (err) {
+    console.error("EXAM SETUP ORDER PATCH ERROR:", err);
     return NextResponse.json(
       { message: err.message || "Internal server error" },
       { status: 500 }

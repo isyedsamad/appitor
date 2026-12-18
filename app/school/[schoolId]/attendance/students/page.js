@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState, useMemo } from "react";
-import { Calendar, LayoutGrid, List, Users, Search, Download, CheckCircle2 } from "lucide-react";
+import { Calendar, LayoutGrid, List, Users, Search, Download, CheckCircle2, MessageSquare, ArrowUpDown, ArrowUp, ArrowDown } from "lucide-react";
 import { collection, doc, getDoc, getDocs, query, where } from "firebase/firestore";
 import { db } from "@/lib/firebase";
 import { useSchool } from "@/context/SchoolContext";
@@ -14,6 +14,7 @@ import AttendanceExportButtons from "@/components/school/attendance/AttendanceEx
 import StudentAttendanceHeatmap, { ClassAttendanceHeatmap } from "@/components/school/attendance/StudentHeatmap";
 import RequirePermission from "@/components/school/RequirePermission";
 import { canManage } from "@/lib/school/permissionUtils";
+import WhatsAppSendModal from "@/components/school/communication/WhatsAppSendModal";
 const STATUS_CLASS = {
   P: "bg-(--status-p-bg) text-(--status-p-text) border-(--status-p-border)",
   A: "bg-(--status-a-bg) text-(--status-a-text) border-(--status-a-border)",
@@ -25,21 +26,36 @@ function statusPill(status) {
   return STATUS_CLASS[status] || "";
 }
 export default function ViewStudentAttendancePage() {
-  const { classData, schoolUser, setLoading } = useSchool();
+  const { classData, schoolUser, setLoading, currentSession, sessionList } = useSchool();
   const { branch, branchInfo } = useBranch();
   const [mode, setMode] = useState("date");
-  const [month, setMonth] = useState("");
-  const [date, setDate] = useState("");
+  const [month, setMonth] = useState(() => new Date().toLocaleDateString("en-CA").slice(0, 7));
+  const [date, setDate] = useState(() => new Date().toLocaleDateString("en-CA"));
+  const [sessionId, setSessionId] = useState(currentSession || "");
   const [className, setClassName] = useState("");
   const [section, setSection] = useState("");
   const [students, setStudents] = useState([]);
   const [dateRecords, setDateRecords] = useState({});
   const [monthRecords, setMonthRecords] = useState({});
+  const [sessionRecords, setSessionRecords] = useState({});
+  const [sessionFilterBelow, setSessionFilterBelow] = useState("");
+  const [sessionSort, setSessionSort] = useState({ key: "rollNo", dir: "asc" });
   const [days, setDays] = useState([]);
+  const [showAbsentWaModal, setShowAbsentWaModal] = useState(false);
+  const [showLowWaModal, setShowLowWaModal] = useState(false);
+  const [lowThreshold, setLowThreshold] = useState(75);
+  useEffect(() => {
+    if (currentSession && !sessionId) setSessionId(currentSession);
+  }, [currentSession]);
   const selectedClass = classData?.find(c => c.id === className);
   const getClassName = id => classData.find(c => c.id === id)?.name;
   const getSectionName = (cid, sid) =>
     classData.find(c => c.id === cid)?.sections.find(s => s.id === sid)?.name;
+  const formattedAbsentDate = date ? formatInputDate(date) : "";
+  const absentDayName = date ? new Date(`${date}T00:00:00`).toLocaleDateString("en-IN", { weekday: "long" }) : "";
+  const absentStudentList = students.filter(s => dateRecords[s.uid] === "A");
+  const absentPreviewName = absentStudentList[0]?.name || "-";
+  const absentPreviewClass = `${getClassName(className) || className || ""} ${getSectionName(className, section) || section || ""}`.trim() || "-";
 
   const stats = useMemo(() => {
     if (mode === "date") {
@@ -54,6 +70,18 @@ export default function ViewStudentAttendancePage() {
       const marked = P + A + L + M;
       const percent = marked === 0 ? 0 : Math.round((P / marked) * 100);
       return { P, A, L, M, percent, total: students.length, marked };
+    } else if (mode === "session") {
+      let totalP = 0;
+      let totalMarked = 0;
+      let lowAttendanceCount = 0;
+      students.forEach(s => {
+        const sr = sessionRecords[s.uid] || { P: 0, total: 0, percent: 0 };
+        totalP += sr.P;
+        totalMarked += sr.total;
+        if (sr.percent < 75) lowAttendanceCount++;
+      });
+      const percent = totalMarked === 0 ? 0 : Math.round((totalP / totalMarked) * 100);
+      return { percent, total: students.length, lowAttendance: lowAttendanceCount, totalMarked };
     } else {
       const summary = calculateMonthSummary();
       let totalP = 0;
@@ -69,12 +97,12 @@ export default function ViewStudentAttendancePage() {
       }).length;
       return { percent, total: students.length, lowAttendance: lowAttendanceCount };
     }
-  }, [students, dateRecords, monthRecords, mode, days]);
+  }, [students, dateRecords, monthRecords, sessionRecords, mode, days]);
 
-  async function loadStudents() {
+  async function loadStudents(targetSession = currentSession) {
     if (!className || !section) {
       toast.error("Select class & section");
-      return;
+      return [];
     }
     setLoading(true);
     try {
@@ -85,7 +113,7 @@ export default function ViewStudentAttendancePage() {
         "branches",
         branch,
         "meta",
-        `${className}_${section}_${schoolUser.currentSession}`
+        `${className}_${section}_${targetSession}`
       );
       const snap = await getDoc(rosterRef);
       let data = [];
@@ -102,9 +130,11 @@ export default function ViewStudentAttendancePage() {
           }));
       }
       setStudents(data);
+      return data;
     } catch (err) {
       console.error("LOAD STUDENTS META ERROR:", err);
       toast.error("Error: " + err);
+      return [];
     } finally {
       setLoading(false);
     }
@@ -175,6 +205,45 @@ export default function ViewStudentAttendancePage() {
       setLoading(false);
     }
   }
+  async function loadBySession() {
+    if (!sessionId) {
+      toast.error("Select session");
+      return;
+    }
+    setLoading(true);
+    try {
+      const rosterList = await loadStudents(sessionId);
+      if (!rosterList.length) {
+        setSessionRecords({});
+        return;
+      }
+      const snaps = await Promise.all(
+        rosterList.map(stu =>
+          getDoc(doc(db, "schools", schoolUser.schoolId, "branches", branch, "students", stu.uid, "attendance_session", sessionId))
+        )
+      );
+      const map = {};
+      snaps.forEach((snap, idx) => {
+        const uid = rosterList[idx].uid;
+        let P = 0, A = 0, L = 0, M = 0;
+        const months = snap.exists() ? (snap.data().months || {}) : {};
+        Object.values(months).forEach(mObj => {
+          P += Number(mObj?.P || 0);
+          A += Number(mObj?.A || 0);
+          L += Number(mObj?.L || 0);
+          M += Number(mObj?.M || 0);
+        });
+        const total = P + A + L + M;
+        const percent = total === 0 ? 0 : Math.round((P / total) * 100);
+        map[uid] = { P, A, L, M, total, percent, months };
+      });
+      setSessionRecords(map);
+    } catch (err) {
+      toast.error("Error: " + err);
+    } finally {
+      setLoading(false);
+    }
+  }
   function calculateStudentAttendance(uid) {
     const record = monthRecords[uid] || {};
     let present = 0;
@@ -218,12 +287,60 @@ export default function ViewStudentAttendancePage() {
     setStudents([]);
     setDateRecords({});
     setMonthRecords({});
-  }, [mode]);
+    setSessionRecords({});
+    setDays([]);
+  }, [mode, month, date, sessionId, className, section]);
+
+  const monthLabel = useMemo(() => {
+    if (!month || !month.includes("-")) return month || "-";
+    const [y, m] = month.split("-");
+    const dt = new Date(Number(y), Number(m) - 1, 1);
+    return isNaN(dt.getTime()) ? month : dt.toLocaleDateString("en-IN", { month: "long", year: "numeric" });
+  }, [month]);
+
+  const lowAttendanceStudents = useMemo(() => {
+    const t = Number(lowThreshold || 0);
+    return students
+      .map(s => {
+        const pct = mode === "session"
+          ? (sessionRecords[s.uid]?.percent ?? 0)
+          : calculateStudentAttendance(s.uid).percent;
+        return { ...s, percent: pct };
+      })
+      .filter(s => s.percent < t);
+  }, [students, mode, sessionRecords, monthRecords, days, lowThreshold]);
+
+  const filteredSessionStudents = useMemo(() => {
+    const base = (sessionFilterBelow === "" || isNaN(Number(sessionFilterBelow)))
+      ? [...students]
+      : students.filter(s => (sessionRecords[s.uid]?.percent ?? 0) < Number(sessionFilterBelow));
+    const { key, dir } = sessionSort;
+    const mul = dir === "asc" ? 1 : -1;
+    return base.sort((a, b) => {
+      if (key === "name") return mul * String(a.name || "").localeCompare(String(b.name || ""));
+      if (key === "rollNo") return mul * ((parseInt(a.rollNo, 10) || 999999) - (parseInt(b.rollNo, 10) || 999999));
+      const sa = sessionRecords[a.uid] || { P: 0, A: 0, L: 0, M: 0, total: 0, percent: 0 };
+      const sb = sessionRecords[b.uid] || { P: 0, A: 0, L: 0, M: 0, total: 0, percent: 0 };
+      return mul * ((sa[key] ?? 0) - (sb[key] ?? 0));
+    });
+  }, [students, sessionRecords, sessionFilterBelow, sessionSort]);
+
+  const toggleSessionSort = (key) => {
+    setSessionSort(prev =>
+      prev.key === key
+        ? { key, dir: prev.dir === "asc" ? "desc" : "asc" }
+        : { key, dir: key === "name" || key === "rollNo" ? "asc" : "desc" }
+    );
+  };
+
+  const sortIcon = (key) => {
+    if (sessionSort.key !== key) return <ArrowUpDown size={12} className="opacity-40" />;
+    return sessionSort.dir === "asc" ? <ArrowUp size={12} className="text-(--primary)" /> : <ArrowDown size={12} className="text-(--primary)" />;
+  };
 
   return (
     <RequirePermission permission="attendance.student.view">
       <div className="space-y-5">
-        {/* Header */}
         <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
           <div className="flex items-start gap-3">
             <div className="p-3 rounded-lg shadow-sm border border-(--primary)/20 bg-(--primary-soft) text-(--primary)">
@@ -238,6 +355,15 @@ export default function ViewStudentAttendancePage() {
           </div>
 
           <div className="flex bg-(--bg-card) p-1 rounded-xl border border-(--border)">
+            <button
+              onClick={() => setMode("session")}
+              className={`flex items-center gap-2 px-4 py-1.5 rounded-lg text-sm font-semibold transition-all ${mode === "session"
+                ? "bg-(--primary-soft) text-(--primary)"
+                : "text-(--text-muted) hover:text-(--text)"
+                }`}
+            >
+              <List size={16} /> Session
+            </button>
             <button
               onClick={() => setMode("month")}
               className={`flex items-center gap-2 px-4 py-1.5 rounded-lg text-sm font-semibold transition-all ${mode === "month"
@@ -259,12 +385,11 @@ export default function ViewStudentAttendancePage() {
           </div>
         </div>
 
-        {/* Filters */}
         <div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-5 gap-4 items-end">
+          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-5 gap-2 max-w-5xl items-end">
             <div className="space-y-1.5">
               <label className="text-xs font-semibold uppercase text-(--text-muted) px-1">
-                {mode === "month" ? "Target Month" : "Target Date"}
+                {mode === "month" ? "Target Month" : mode === "date" ? "Target Date" : "Target Session"}
               </label>
               {mode === "month" ? (
                 <input
@@ -273,13 +398,24 @@ export default function ViewStudentAttendancePage() {
                   value={month}
                   onChange={e => setMonth(e.target.value)}
                 />
-              ) : (
+              ) : mode === "date" ? (
                 <input
                   type="date"
                   className="input w-full"
                   value={date}
                   onChange={e => setDate(e.target.value)}
                 />
+              ) : (
+                <select
+                  className="input w-full"
+                  value={sessionId}
+                  onChange={e => setSessionId(e.target.value)}
+                >
+                  <option value="">Select Session</option>
+                  {sessionList?.map(s => (
+                    <option key={s.id} value={s.id}>{s.id}</option>
+                  ))}
+                </select>
               )}
             </div>
 
@@ -318,14 +454,14 @@ export default function ViewStudentAttendancePage() {
             </div>
 
             <button
-              onClick={mode === "month" ? loadByMonth : loadByDate}
+              onClick={mode === "month" ? loadByMonth : mode === "date" ? loadByDate : loadBySession}
               className="btn-primary"
             >
               <Search size={18} />
               <span className="font-semibold">Load Data</span>
             </button>
 
-            {students.length > 0 && (
+            {students.length > 0 && mode !== "session" && (
               <AttendanceExportButtons
                 onExportPDF={() => {
                   if (mode === 'month') {
@@ -346,7 +482,6 @@ export default function ViewStudentAttendancePage() {
           </div>
         </div>
 
-        {/* Summary Cards */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           <SummaryCard
             label="Avg. Attendance"
@@ -398,28 +533,191 @@ export default function ViewStudentAttendancePage() {
               />
             </>
           )}
+          {mode === "session" && (
+            <>
+              <SummaryCard
+                label="Session"
+                value={sessionId || "-"}
+                color="warning"
+                isCount
+                icon={<Calendar size={20} />}
+              />
+              <SummaryCard
+                label="Below 75%"
+                value={stats.lowAttendance || 0}
+                color="danger"
+                isCount
+                icon={<Search size={20} />}
+              />
+            </>
+          )}
         </div>
 
-        {/* Content Area */}
         {students.length > 0 ? (
           <div className="space-y-3 animate-in fade-in slide-in-from-bottom-4 duration-500">
-            {/* Status Legend */}
-            <div className="flex flex-wrap gap-3 items-center p-4 bg-(--bg-card) border border-(--border) rounded-lg">
-              <span className="text-xs font-bold text-(--text-muted) uppercase tracking-wider mr-2">Legend:</span>
-              {[
-                { label: 'Present', k: 'P' },
-                { label: 'Absent', k: 'A' },
-                { label: 'Leave', k: 'L' },
-                { label: 'Medical', k: 'M' }
-              ].map(item => (
-                <div key={item.k} className="flex items-center gap-2">
-                  <span className={`w-4 h-4 rounded-full border ${STATUS_CLASS[item.k]}`} />
-                  <span className="text-xs font-semibold text-(--text)">{item.label}</span>
+            {mode === "date" && stats.A > 0 && (
+              <div className="flex flex-wrap items-center justify-between gap-4 p-4 rounded-xl bg-gradient-to-r from-emerald-500/10 via-emerald-500/5 to-(--bg-card) border border-emerald-500/25 shadow-xs">
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-xl bg-emerald-600 text-white flex items-center justify-center shrink-0 shadow-sm shadow-emerald-600/20">
+                    <MessageSquare size={18} />
+                  </div>
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <p className="text-sm font-semibold text-(--text)">Absentee WhatsApp Alert</p>
+                      <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-500/15 text-emerald-700">
+                        {stats.A} Absent
+                      </span>
+                    </div>
+                    <p className="text-xs font-medium text-(--text-muted)">
+                      Notify parents of {stats.A} absent student{stats.A > 1 ? "s" : ""} for {formattedAbsentDate} in one click
+                    </p>
+                  </div>
                 </div>
-              ))}
-            </div>
+                <button
+                  type="button"
+                  onClick={() => setShowAbsentWaModal(true)}
+                  className="px-5 py-3 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold flex items-center gap-2 shadow-sm shadow-emerald-600/20 transition cursor-pointer"
+                >
+                  <MessageSquare size={14} /> Send WhatsApp Alert ({stats.A})
+                </button>
+              </div>
+            )}
+            {(mode === "month" || mode === "session") && (
+              <div className="flex flex-wrap items-center justify-between gap-4 p-4 rounded-xl bg-gradient-to-r from-emerald-500/10 via-emerald-500/5 to-(--bg-card) border border-emerald-500/25 shadow-xs">
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-xl bg-emerald-600 text-white flex items-center justify-center shrink-0 shadow-sm shadow-emerald-600/20">
+                    <MessageSquare size={18} />
+                  </div>
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <p className="text-sm font-semibold text-(--text)">Low Attendance WhatsApp Alert</p>
+                      <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-500/15 text-emerald-700">
+                        {stats.lowAttendance || 0} Below 75%
+                      </span>
+                    </div>
+                    <p className="text-xs font-medium text-(--text-muted)">
+                      Set custom attendance % threshold and notify parents for {mode === "month" ? monthLabel : `Session ${sessionId}`}
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setLowThreshold(75);
+                    setShowLowWaModal(true);
+                  }}
+                  className="px-5 py-3 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold flex items-center gap-2 shadow-sm shadow-emerald-600/20 transition cursor-pointer"
+                >
+                  <MessageSquare size={14} /> Send Low Attendance Alert
+                </button>
+              </div>
+            )}
+            {mode !== "session" && (
+              <div className="flex flex-wrap gap-3 items-center p-4 bg-(--bg-card) border border-(--border) rounded-lg">
+                <span className="text-xs font-bold text-(--text-muted) uppercase tracking-wider mr-2">Legend:</span>
+                {[
+                  { label: 'Present', k: 'P' },
+                  { label: 'Absent', k: 'A' },
+                  { label: 'Leave', k: 'L' },
+                  { label: 'Medical', k: 'M' }
+                ].map(item => (
+                  <div key={item.k} className="flex items-center gap-2">
+                    <span className={`w-4 h-4 rounded-full border ${STATUS_CLASS[item.k]}`} />
+                    <span className="text-xs font-semibold text-(--text)">{item.label}</span>
+                  </div>
+                ))}
+              </div>
+            )}
 
-            {mode === "month" ? (
+            {mode === "session" ? (
+              <div className="bg-(--bg-card) border border-(--border) rounded-xl overflow-hidden shadow-xs">
+                <div className="px-5 py-3.5 border-b border-(--border) bg-(--bg-soft)/50 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                  <div>
+                    <h2 className="font-semibold text-sm text-(--text)">Session Attendance Summary ({sessionId})</h2>
+                    <p className="text-xs font-medium text-(--text-muted)">
+                      Showing {filteredSessionStudents.length} of {students.length} students
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <label className="text-xs font-semibold text-(--text-muted) whitespace-nowrap">Filter Below (%):</label>
+                    <input
+                      type="number"
+                      min="1"
+                      max="100"
+                      placeholder="All (e.g. 75)"
+                      className="input h-9 w-36 text-sm font-medium"
+                      value={sessionFilterBelow}
+                      onChange={e => setSessionFilterBelow(e.target.value)}
+                    />
+                  </div>
+                </div>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-sm">
+                    <thead className="bg-(--bg) border-b border-(--border) text-xs font-semibold uppercase text-(--text-muted)">
+                      <tr>
+                        <th onClick={() => toggleSessionSort("rollNo")} className="px-4 py-3 text-left cursor-pointer select-none hover:text-(--text)">
+                          <span className="inline-flex items-center gap-1">Roll {sortIcon("rollNo")}</span>
+                        </th>
+                        <th onClick={() => toggleSessionSort("name")} className="px-4 py-3 text-left cursor-pointer select-none hover:text-(--text)">
+                          <span className="inline-flex items-center gap-1">Student {sortIcon("name")}</span>
+                        </th>
+                        <th onClick={() => toggleSessionSort("P")} className="px-4 py-3 text-center cursor-pointer select-none hover:text-(--text)">
+                          <span className="inline-flex items-center justify-center gap-1">Present {sortIcon("P")}</span>
+                        </th>
+                        <th onClick={() => toggleSessionSort("A")} className="px-4 py-3 text-center cursor-pointer select-none hover:text-(--text)">
+                          <span className="inline-flex items-center justify-center gap-1">Absent {sortIcon("A")}</span>
+                        </th>
+                        <th onClick={() => toggleSessionSort("L")} className="px-4 py-3 text-center cursor-pointer select-none hover:text-(--text)">
+                          <span className="inline-flex items-center justify-center gap-1">Leave {sortIcon("L")}</span>
+                        </th>
+                        <th onClick={() => toggleSessionSort("M")} className="px-4 py-3 text-center cursor-pointer select-none hover:text-(--text)">
+                          <span className="inline-flex items-center justify-center gap-1">Medical {sortIcon("M")}</span>
+                        </th>
+                        <th onClick={() => toggleSessionSort("total")} className="px-4 py-3 text-center cursor-pointer select-none hover:text-(--text)">
+                          <span className="inline-flex items-center justify-center gap-1">Total Days {sortIcon("total")}</span>
+                        </th>
+                        <th onClick={() => toggleSessionSort("percent")} className="px-4 py-3 text-right cursor-pointer select-none hover:text-(--text)">
+                          <span className="inline-flex items-center justify-end gap-1">Attendance % {sortIcon("percent")}</span>
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-(--border)">
+                      {filteredSessionStudents.length === 0 ? (
+                        <tr>
+                          <td colSpan={8} className="px-4 py-10 text-center text-xs font-medium text-(--text-muted)">
+                            No students found below {sessionFilterBelow}%.
+                          </td>
+                        </tr>
+                      ) : filteredSessionStudents.map(s => {
+                        const sr = sessionRecords[s.uid] || { P: 0, A: 0, L: 0, M: 0, total: 0, percent: 0 };
+                        const fmt = n => (!n ? "--" : String(n).padStart(2, "0"));
+                        return (
+                          <tr key={s.uid} className="hover:bg-(--bg-soft)/40">
+                            <td className="px-4 text-sm py-3 font-mono font-semibold text-(--text-muted)">
+                              {s.rollNo?.toString().padStart(2, "0") || "--"}
+                            </td>
+                            <td className="px-4 py-3">
+                              <p className="font-semibold capitalize text-(--text)">{s.name}</p>
+                              <p className="text-xs text-(--text-muted) font-semibold text-(--primary) font-mono">{s.appId}</p>
+                            </td>
+                            <td className="px-4 py-3 text-center font-semibold text-emerald-600">{fmt(sr.P)}</td>
+                            <td className="px-4 py-3 text-center font-semibold text-red-500">{fmt(sr.A)}</td>
+                            <td className="px-4 py-3 text-center font-medium text-orange-500">{fmt(sr.L)}</td>
+                            <td className="px-4 py-3 text-center font-medium text-blue-500">{fmt(sr.M)}</td>
+                            <td className="px-4 py-3 text-center font-semibold text-(--text)">{fmt(sr.total)}</td>
+                            <td className="px-4 py-3 text-right">
+                              <span className={`px-2.5 py-1 rounded-full text-xs font-bold ${sr.percent < (Number(sessionFilterBelow) || 75) ? "bg-red-500/10 text-red-600" : "bg-emerald-500/10 text-emerald-700"}`}>
+                                {sr.percent}%
+                              </span>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            ) : mode === "month" ? (
               <div className="space-y-3">
                 <div className="bg-(--bg-card) border border-(--border) p-5 rounded-lg shadow-xs">
                   <h3 className="text-sm font-bold text-(--text) mb-4 flex items-center gap-2">
@@ -505,7 +803,7 @@ export default function ViewStudentAttendancePage() {
                             </p>
                           </div>
                         </div>
-                        <span className={`px-3 py-1 rounded-lg text-xs font-semibold border shadow-sm transition-all ${statusPill(dateRecords[s.uid]) || "bg-(--bg-soft) text-(--text-muted) border-(--border)"}`}>
+                        <span className={`px-3 py-1 rounded-lg text-xs font-semibold border shadow-none transition-all ${statusPill(dateRecords[s.uid]) || "bg-(--bg-soft) text-(--text-muted) border-(--border)"}`}>
                           {dateRecords[s.uid] ? (
                             dateRecords[s.uid] === 'P' ? 'Present' :
                               dateRecords[s.uid] === 'A' ? 'Absent' :
@@ -566,6 +864,74 @@ export default function ViewStudentAttendancePage() {
           </div>
         )}
       </div>
+      <WhatsAppSendModal
+        open={showAbsentWaModal}
+        onClose={() => setShowAbsentWaModal(false)}
+        branch={branch}
+        triggerKey="absent_alert"
+        title="Notify Absentee Parents on WhatsApp"
+        targetType="student"
+        studentIds={absentStudentList.map(s => s.uid)}
+        initialParams={{
+          date: formattedAbsentDate,
+          day: absentDayName,
+          schoolName: schoolUser?.schoolName || "School",
+        }}
+        headerText="Absent Today Alert"
+        sampleText={`Dear Parent,\nYour ward *${absentPreviewName}* (Class ${absentPreviewClass}) has been marked *ABSENT* on *${absentDayName}, ${formattedAbsentDate}*.\n*${schoolUser?.schoolName || "School"}*\nThank you.`}
+      />
+      <WhatsAppSendModal
+        open={showLowWaModal}
+        onClose={() => setShowLowWaModal(false)}
+        branch={branch}
+        triggerKey="attendance_shortage"
+        title="Send Low Attendance WhatsApp Alert"
+        targetType="student"
+        manualCheck
+        studentIds={lowAttendanceStudents.map(s => s.uid)}
+        initialParams={{
+          month: mode === "month" ? monthLabel : `Session ${sessionId}`,
+        }}
+        perStudentParams={Object.fromEntries(
+          lowAttendanceStudents.map(s => [
+            s.uid,
+            {
+              month: mode === "month" ? monthLabel : `Session ${sessionId}`,
+              attendancePercent: `${s.percent}%`,
+            },
+          ])
+        )}
+        extraSection={
+          <div className="space-y-2 p-3 rounded-xl bg-(--bg) border border-(--border)">
+            <div className="flex items-center justify-between gap-3">
+              <label className="text-xs font-semibold text-(--text)">Send to students below (%)</label>
+              <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-amber-500/15 text-amber-700">
+                {lowAttendanceStudents.length} Student{lowAttendanceStudents.length === 1 ? "" : "s"} Matched
+              </span>
+            </div>
+            <div className="flex items-center gap-3">
+              <input
+                type="range"
+                min="10"
+                max="100"
+                value={lowThreshold}
+                onChange={e => setLowThreshold(Number(e.target.value))}
+                className="flex-1 accent-emerald-600"
+              />
+              <input
+                type="number"
+                min="1"
+                max="100"
+                className="input h-9 w-20 text-xs text-center font-semibold"
+                value={lowThreshold}
+                onChange={e => setLowThreshold(Math.max(1, Math.min(100, Number(e.target.value) || 0)))}
+              />
+            </div>
+          </div>
+        }
+        headerText="Attendance Alert"
+        sampleText={`Dear Parent,\nThe attendance for *${lowAttendanceStudents[0]?.name || "-"}* (Class ${absentPreviewClass}) for *${mode === "month" ? monthLabel : `Session ${sessionId}`}* is currently *${lowAttendanceStudents[0] ? `${lowAttendanceStudents[0].percent}%` : "-"}*.\nKindly ensure regular attendance.\nThank you.`}
+      />
     </RequirePermission>
   );
 }

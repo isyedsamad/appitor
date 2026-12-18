@@ -1,11 +1,16 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import {
   ClipboardList,
   Search,
   Save,
   CalendarRange,
+  MessageSquare,
+  Copy,
+  MoreVertical,
+  ArrowUp,
+  ArrowDown,
 } from "lucide-react";
 import RequirePermission from "@/components/school/RequirePermission";
 import { useSchool } from "@/context/SchoolContext";
@@ -16,6 +21,7 @@ import secureAxios from "@/lib/secureAxios";
 import { toast } from "react-toastify";
 import { formatDate } from "@/lib/dateUtils";
 import { hasPermission } from "@/lib/school/permissionUtils";
+import WhatsAppSendModal from "@/components/school/communication/WhatsAppSendModal";
 
 export default function ExamSetupPage() {
   const { schoolUser, sessionList, classData, subjectData, setLoading, currentSession } = useSchool();
@@ -42,28 +48,149 @@ export default function ExamSetupPage() {
   const [selectedTerm, setSelectedTerm] = useState("");
   const [searched, setSearched] = useState(false);
   const [bulkRows, setBulkRows] = useState([]);
+  const [showWaModal, setShowWaModal] = useState(false);
+  const [dateMenu, setDateMenu] = useState(null);
+  const [orderSaveStatus, setOrderSaveStatus] = useState("");
+  const orderSaveTimerRef = useRef(null);
+
+  useEffect(() => {
+    return () => {
+      if (orderSaveTimerRef.current) clearTimeout(orderSaveTimerRef.current);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!dateMenu) return;
+    const close = () => setDateMenu(null);
+    window.addEventListener("click", close);
+    window.addEventListener("scroll", close, true);
+    return () => {
+      window.removeEventListener("click", close);
+      window.removeEventListener("scroll", close, true);
+    };
+  }, [dateMenu]);
+
+  const copyMarksToAll = () => {
+    const val = bulkRows[0]?.maxMarks;
+    if (val === undefined || val === "") {
+      toast.info("Enter Max Marks in the first row first");
+      return;
+    }
+    setBulkRows(prev =>
+      prev.map(r => (r.markingType === "marks" ? { ...r, maxMarks: val } : r))
+    );
+  };
+
+  const moveRow = (index, direction) => {
+    const target = index + direction;
+    if (target < 0 || target >= bulkRows.length) return;
+    const next = [...bulkRows];
+    const [item] = next.splice(index, 1);
+    next.splice(target, 0, item);
+    setBulkRows(next);
+    if (!canManage || setups.length === 0 || !branch || !selectedSession || !selectedTerm || !form.classId || !form.sectionId) {
+      return;
+    }
+    if (orderSaveTimerRef.current) clearTimeout(orderSaveTimerRef.current);
+    setOrderSaveStatus("pending");
+    const payload = {
+      branch,
+      session: selectedSession,
+      termId: selectedTerm,
+      classId: form.classId,
+      sectionId: form.sectionId,
+      orderList: next.map((r, idx) => ({ subjectId: r.subjectId, order: idx })),
+    };
+    orderSaveTimerRef.current = setTimeout(async () => {
+      setOrderSaveStatus("saving");
+      try {
+        await secureAxios.patch("/api/school/exams/setup", payload);
+        setOrderSaveStatus("saved");
+        setTimeout(() => setOrderSaveStatus(prev => (prev === "saved" ? "" : prev)), 2000);
+      } catch (err) {
+        setOrderSaveStatus("");
+        toast.error(err?.response?.data?.message || "Failed to save subject order");
+      }
+    }, 3000);
+  };
+
+  const applyDateStep = (stepDays = 0) => {
+    const raw = bulkRows[0]?.examDate;
+    if (!raw) {
+      toast.info("Select an Exam Date in the first row first");
+      return;
+    }
+    const [y, m, d] = raw.split("-").map(Number);
+    if (!y || !m || !d) {
+      toast.info("Select a valid Exam Date in the first row first");
+      return;
+    }
+    setBulkRows(prev =>
+      prev.map((r, idx) => {
+        const dt = new Date(Date.UTC(y, m - 1, d + idx * stepDays));
+        return { ...r, examDate: dt.toISOString().slice(0, 10) };
+      })
+    );
+    setDateMenu(null);
+  };
   const [form, setForm] = useState({
     classId: "",
     sectionId: ""
   });
 
   const term = terms.find(t => t.id === selectedTerm);
+  const waClassObj = classData?.find(c => c.id === form.classId);
+  const waSecObj = waClassObj?.sections?.find(s => s.id === form.sectionId);
+  const waClassSection = `${waClassObj?.name || form.classId || ""} ${waSecObj?.name || form.sectionId || ""}`.trim() || "-";
+  const waSubjectsText = bulkRows
+    .filter(r => r.examDate)
+    .slice()
+    .sort((a, b) => new Date(a.examDate) - new Date(b.examDate))
+    .map(r => {
+      const subName = subjectData?.find(s => s.id === r.subjectId)?.name || r.subjectId;
+      const dt = new Date(`${r.examDate}T00:00:00`);
+      const dateStr = !isNaN(dt.getTime())
+        ? dt.toLocaleDateString("en-GB", { day: "2-digit", month: "short" })
+        : formatDate(new Date(r.examDate));
+      return `${subName} (${dateStr})`;
+    })
+    .join(" | ") || "-";
+
+  function sortExamRows(rows) {
+    return [...rows].sort((a, b) => {
+      const oa = typeof a.order === "number" ? a.order : 999;
+      const ob = typeof b.order === "number" ? b.order : 999;
+      if (oa !== ob) return oa - ob;
+      if (a.examDate && b.examDate) {
+        const cmp = String(a.examDate).localeCompare(String(b.examDate));
+        if (cmp !== 0) return cmp;
+      } else if (a.examDate && !b.examDate) {
+        return -1;
+      } else if (!a.examDate && b.examDate) {
+        return 1;
+      }
+      return 0;
+    });
+  }
 
   function mergeSetupWithMapping(mapping, setups) {
     const setupMap = {};
     setups.forEach(s => {
       setupMap[s.subjectId] = s;
     });
-    return mapping.map(m => {
-      const existing = setupMap[m.subjectId];
-      return {
-        subjectId: m.subjectId,
-        teacherId: m.teacherId,
-        markingType: existing?.markingType || "marks",
-        maxMarks: existing?.maxMarks || "",
-        examDate: existing?.examDate || ""
-      };
-    });
+    return sortExamRows(
+      mapping.map(m => {
+        const existing = setupMap[m.subjectId];
+        return {
+          subjectId: m.subjectId,
+          teacherId: m.teacherId,
+          markingType: existing?.markingType || "marks",
+          maxMarks: existing?.maxMarks || "",
+          examDate: existing?.examDate || "",
+          order: typeof existing?.order === "number" ? existing.order : 999
+        };
+      })
+    );
   }
 
   async function fetchTerms(session) {
@@ -93,6 +220,8 @@ export default function ExamSetupPage() {
 
   async function fetchSetups() {
     if (!selectedSession || !selectedTerm || !form.classId || !form.sectionId) return;
+    if (orderSaveTimerRef.current) clearTimeout(orderSaveTimerRef.current);
+    setOrderSaveStatus("");
     setLoading(true);
     try {
       const q = query(
@@ -137,13 +266,16 @@ export default function ExamSetupPage() {
 
       if (mapping.length === 0) {
         setIsManualMode(true);
-        const rows = setupsData.map(s => ({
-          subjectId: s.subjectId,
-          teacherId: s.teacherId || "",
-          markingType: s.markingType || "marks",
-          maxMarks: s.maxMarks || "",
-          examDate: s.examDate || ""
-        }));
+        const rows = sortExamRows(
+          setupsData.map(s => ({
+            subjectId: s.subjectId,
+            teacherId: s.teacherId || "",
+            markingType: s.markingType || "marks",
+            maxMarks: s.maxMarks || "",
+            examDate: s.examDate || "",
+            order: typeof s.order === "number" ? s.order : 999
+          }))
+        );
         setBulkRows(rows);
       } else {
         setIsManualMode(false);
@@ -165,13 +297,17 @@ export default function ExamSetupPage() {
       return;
     }
     const term = terms.find(t => t.id === selectedTerm);
+    const waClassObj = classData?.find(c => c.id === form.classId);
+    const waSecObj = waClassObj?.sections?.find(s => s.id === form.sectionId);
+    const waClassSection = `${waClassObj?.name || form.classId || ""} ${waSecObj?.name || form.sectionId || ""}`.trim() || "-";
+    const waStartDate = term?.startDate ? formatDate(new Date(term.startDate)) : "-";
     if (!term) {
       toast.error("Invalid exam term");
       return;
     }
     const validRows = [];
     const invalidSubjects = [];
-    bulkRows.forEach(r => {
+    bulkRows.forEach((r, idx) => {
       if (r.markingType === "marks" && r.maxMarks !== "" && r.maxMarks !== null && r.maxMarks !== undefined) {
         if (Number(r.maxMarks) <= 0) {
           invalidSubjects.push(r.subjectId);
@@ -182,7 +318,8 @@ export default function ExamSetupPage() {
         subjectId: r.subjectId,
         markingType: r.markingType,
         maxMarks: (r.markingType === "marks" && r.maxMarks) ? Number(r.maxMarks) : null,
-        examDate: r.examDate || null
+        examDate: r.examDate || null,
+        order: idx
       });
     });
     if (bulkRows.length === 0) {
@@ -228,7 +365,7 @@ export default function ExamSetupPage() {
             </div>
           </div>
         </div>
-        <div className="grid md:grid-cols-6 gap-3 md:items-end">
+        <div className="grid md:grid-cols-6 gap-2 md:items-end">
           <Select
             label="Session"
             value={selectedSession}
@@ -287,30 +424,39 @@ export default function ExamSetupPage() {
                     Exam Term: {formatDate(new Date(t.startDate))} &rarr; {formatDate(new Date(t.endDate))}
                   </p>
                 </div>
-                <span
-                  className={`text-xs px-2.5 py-1 rounded-full font-medium w-fit
-                    ${t.resultDeclared === true
-                      ? "bg-(--status-p-bg) text-(--status-p-text) border border-(--status-p-border)"
-                      : "bg-(--status-l-bg) text-(--status-l-text) border border-(--status-l-border)"
-                    }
-                  `}
-                >
-                  {t.resultDeclared === true ? "Result Declared" : "Result Not Declared"}
-                </span>
+                <div className="flex flex-wrap items-center gap-2">
+                  <span
+                    className={`text-xs px-2.5 py-1 rounded-full font-medium w-fit
+                      ${t.resultDeclared === true
+                        ? "bg-(--status-p-bg) text-(--status-p-text) border border-(--status-p-border)"
+                        : "bg-(--status-l-bg) text-(--status-l-text) border border-(--status-l-border)"
+                      }
+                    `}
+                  >
+                    {t.resultDeclared === true ? "Result Declared" : "Result Not Declared"}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setShowWaModal(true)}
+                    className="px-5 py-3 rounded-lg text-xs font-semibold bg-emerald-600 text-white border border-emerald-600 hover:bg-emerald-700 flex items-center gap-1.5 transition cursor-pointer"
+                  >
+                    <MessageSquare size={14} /> Notify Schedule (WhatsApp)
+                  </button>
+                </div>
               </div>
             )}
 
             {isManualMode && (
-              <div className="bg-(--bg-card) border border-(--border) p-5 rounded-xl space-y-4 shadow-sm">
-                <h4 className="text-xs font-bold uppercase tracking-wider text-(--primary)">
+              <div className="bg-(--bg-card) border border-(--border) px-5 py-4 rounded-lg space-y-2 shadow-none">
+                <h4 className="text-sm font-semibold text-(--text)">
                   Add Subject Manually
                 </h4>
                 <div className="flex flex-col sm:flex-row gap-3 items-end max-w-md">
-                  <div className="flex flex-col gap-1.5 flex-1 w-full">
+                  <div className="flex flex-col gap-0.5 flex-1 w-full">
                     <label className="text-xs text-(--text-muted) font-semibold">Select Subject</label>
                     <select
                       id="manual-subject-select"
-                      className="input text-xs h-[38px] py-1 w-full"
+                      className="input text-xs h-[38px] font-medium py-1 w-full"
                       defaultValue=""
                     >
                       <option value="" disabled>Choose Subject...</option>
@@ -373,10 +519,34 @@ export default function ExamSetupPage() {
                       </tr>
                     )}
                     {bulkRows.map((row, i) => (
-                      <tr key={`${row.subjectId}-${i}`} className="hover:bg-(--bg)/50 transition-colors">
+                      <tr key={row.subjectId} className="hover:bg-(--bg)/50 transition-colors">
                         <td className="px-5 py-4 font-semibold text-(--text) capitalize">
                           <div className="flex items-center justify-between gap-2">
-                            <span>{subjectData.find(s => s.id === row.subjectId)?.name || row.subjectId}</span>
+                            <div className="flex items-center gap-2.5">
+                              {bulkRows.length > 1 && (
+                                <div className="inline-flex items-center gap-0.5 shrink-0">
+                                  <button
+                                    type="button"
+                                    disabled={i === 0}
+                                    onClick={() => moveRow(i, -1)}
+                                    title="Move Up"
+                                    className="p-1 rounded-md border border-(--border) bg-(--bg) text-(--text-muted) hover:text-(--primary) hover:border-(--primary)/40 disabled:opacity-30 disabled:cursor-not-allowed transition cursor-pointer"
+                                  >
+                                    <ArrowUp size={13} />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    disabled={i === bulkRows.length - 1}
+                                    onClick={() => moveRow(i, 1)}
+                                    title="Move Down"
+                                    className="p-1 rounded-md border border-(--border) bg-(--bg) text-(--text-muted) hover:text-(--primary) hover:border-(--primary)/40 disabled:opacity-30 disabled:cursor-not-allowed transition cursor-pointer"
+                                  >
+                                    <ArrowDown size={13} />
+                                  </button>
+                                </div>
+                              )}
+                              <span>{subjectData.find(s => s.id === row.subjectId)?.name || row.subjectId}</span>
+                            </div>
                             {isManualMode && (
                               <button
                                 type="button"
@@ -411,38 +581,74 @@ export default function ExamSetupPage() {
                         </td>
                         <td className="px-5 py-3 text-center">
                           {row.markingType === "marks" ? (
-                            <input
-                              type="number"
-                              className="input mx-auto max-w-[120px] text-center"
-                              placeholder="100"
-                              value={row.maxMarks}
-                              onChange={e => {
-                                const v = e.target.value;
-                                setBulkRows(r =>
-                                  r.map((x, idx) =>
-                                    idx === i ? { ...x, maxMarks: v } : x
-                                  )
-                                );
-                              }}
-                            />
+                            <div className="inline-flex items-center justify-center gap-1.5">
+                              <input
+                                type="number"
+                                className="input w-[110px] text-center"
+                                placeholder="100"
+                                value={row.maxMarks}
+                                onChange={e => {
+                                  const v = e.target.value;
+                                  setBulkRows(r =>
+                                    r.map((x, idx) =>
+                                      idx === i ? { ...x, maxMarks: v } : x
+                                    )
+                                  );
+                                }}
+                              />
+                              {i === 0 && bulkRows.length > 1 && (
+                                <button
+                                  type="button"
+                                  title="Copy Value to All"
+                                  onClick={copyMarksToAll}
+                                  className="h-9 w-9 shrink-0 rounded-lg bg-(--primary-soft) text-(--primary) hover:bg-(--primary)/15 flex items-center justify-center transition cursor-pointer"
+                                >
+                                  <Copy size={14} />
+                                </button>
+                              )}
+                            </div>
                           ) : (
                             <span className="text-(--text-muted) font-semibold">&mdash;</span>
                           )}
                         </td>
                         <td className="px-5 py-3 text-center">
-                          <input
-                            type="date"
-                            className="input mx-auto max-w-[160px] text-center"
-                            value={row.examDate || ""}
-                            onChange={e => {
-                              const v = e.target.value;
-                              setBulkRows(r =>
-                                r.map((x, idx) =>
-                                  idx === i ? { ...x, examDate: v } : x
-                                )
-                              );
-                            }}
-                          />
+                          <div className="inline-flex items-center justify-center gap-1.5">
+                            <input
+                              type="date"
+                              className="input w-[155px] text-center"
+                              value={row.examDate || ""}
+                              onChange={e => {
+                                const v = e.target.value;
+                                setBulkRows(r =>
+                                  r.map((x, idx) =>
+                                    idx === i ? { ...x, examDate: v } : x
+                                  )
+                                );
+                              }}
+                            />
+                            {i === 0 && bulkRows.length > 1 && (
+                              <button
+                                type="button"
+                                title="Fill Exam Date options"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  if (dateMenu) {
+                                    setDateMenu(null);
+                                    return;
+                                  }
+                                  const rect = e.currentTarget.getBoundingClientRect();
+                                  setDateMenu({ top: rect.bottom + 6, left: rect.left });
+                                }}
+                                className={`h-9 w-9 shrink-0 rounded-lg flex items-center justify-center transition cursor-pointer ${
+                                  dateMenu
+                                    ? "bg-(--primary) text-white"
+                                    : "bg-(--primary-soft) text-(--primary) hover:bg-(--primary)/15"
+                                }`}
+                              >
+                                <MoreVertical size={14} />
+                              </button>
+                            )}
+                          </div>
                         </td>
                       </tr>
                     ))}
@@ -452,7 +658,16 @@ export default function ExamSetupPage() {
             </div>
 
             {canManage && (
-              <div className="flex justify-end gap-3 pt-2">
+              <div className="flex items-center justify-end gap-3 pt-2">
+                {orderSaveStatus && (
+                  <span className={`text-xs font-semibold ${orderSaveStatus === "saved" ? "text-emerald-600" : "text-(--text-muted)"}`}>
+                    {orderSaveStatus === "pending"
+                      ? "Saving order in 3s..."
+                      : orderSaveStatus === "saving"
+                        ? "Saving order..."
+                        : "Order saved"}
+                  </span>
+                )}
                 <button
                   onClick={saveBulkSetup}
                   className="btn-primary flex items-center gap-2 h-[42px] px-6 shadow-md shadow-orange-500/10"
@@ -481,6 +696,50 @@ export default function ExamSetupPage() {
           </div>
         )}
       </div>
+      <WhatsAppSendModal
+        open={showWaModal}
+        onClose={() => setShowWaModal(false)}
+        branch={branch}
+        triggerKey="exam_timetable"
+        title="Notify Exam Timetable on WhatsApp"
+        targetType="class"
+        classId={form.classId}
+        sectionId={form.sectionId}
+        initialParams={{
+          examName: term?.name || "-",
+          subjects: waSubjectsText,
+          schoolName: schoolUser?.schoolName || "-",
+        }}
+        headerText="Exam Timetable"
+        sampleText={`The *${term?.name || "-"}* timetable for *Student* (Class ${waClassSection}) is out:\n*${waSubjectsText}*.\nPlease ensure your ward prepares accordingly.\n*${schoolUser?.schoolName || "-"}*\nThank you.`}
+      />
+      {dateMenu && (
+        <div
+          onClick={e => e.stopPropagation()}
+          style={{ top: dateMenu.top, left: dateMenu.left }}
+          className="fixed z-50 w-44 rounded-xl bg-(--bg-card) border border-(--border) shadow-lg py-1.5 text-left"
+        >
+          <button
+            type="button"
+            onClick={() => applyDateStep(0)}
+            className="w-full px-3 py-2 text-xs font-medium text-(--text) hover:bg-(--primary-soft) hover:text-(--primary) flex items-center justify-between transition cursor-pointer"
+          >
+            <span>Copy Value to All</span>
+            <Copy size={12} />
+          </button>
+          {[1, 2, 3].map(days => (
+            <button
+              key={days}
+              type="button"
+              onClick={() => applyDateStep(days)}
+              className="w-full px-3 py-2 text-xs font-medium text-(--text) hover:bg-(--primary-soft) hover:text-(--primary) flex items-center justify-between transition cursor-pointer"
+            >
+              <span>Value + {String(days).padStart(2, "0")} {days === 1 ? "day" : "days"}</span>
+              <span className="text-[10px] font-semibold text-(--text-muted)">+{days}d/row</span>
+            </button>
+          ))}
+        </div>
+      )}
     </RequirePermission>
   );
 }
