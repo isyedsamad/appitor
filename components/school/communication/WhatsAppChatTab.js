@@ -26,7 +26,7 @@ import { useSchool } from "@/context/SchoolContext";
 import ChatQuickTemplateModal from "@/components/school/communication/ChatQuickTemplateModal";
 import { toast } from "react-toastify";
 
-const SHOW_DEMO_CHATS = true;
+const SHOW_DEMO_CHATS = false;
 const WINDOW_MS = 24 * 60 * 60 * 1000;
 const WA_DOODLE_BG = `url("data:image/svg+xml,%3Csvg width='160' height='160' viewBox='0 0 160 160' xmlns='http://www.w3.org/2000/svg'%3E%3Cg fill='none' stroke='%2394a3b8' stroke-width='1.3' stroke-linecap='round' stroke-linejoin='round' opacity='0.15'%3E%3Cpath d='M18 24h20a4 4 0 0 1 4 4v12a4 4 0 0 1-4 4H26l-6 5v-5h-2a4 4 0 0 1-4-4V28a4 4 0 0 1 4-4z'/%3E%3Ccircle cx='78' cy='28' r='10'/%3E%3Cpath d='M78 23v5l3 3'/%3E%3Cpath d='M124 18l3 6 7 1-5 5 1 7-6-3-6 3 1-7-5-5 7-1z'/%3E%3Crect x='20' y='74' width='22' height='16' rx='3'/%3E%3Cpath d='M20 77l11 7 11-7'/%3E%3Cpath d='M72 86c0-7 14-7 14 0v6H72v-6zm5 6a2 2 0 0 0 4 0'/%3E%3Cpath d='M122 72h16v18l-8-4-8 4V72z'/%3E%3Ccircle cx='30' cy='132' r='9'/%3E%3Cpath d='M27 132l2 2 4-4'/%3E%3Cpath d='M72 126h18v14H72zM81 126v14'/%3E%3Cpath d='M125 124c4-4 11-4 15 0s4 11 0 15-11 4-15 0-4-11 0-15z'/%3E%3Cpath d='M130 132h5m-2.5-2.5v5'/%3E%3C/g%3E%3C/svg%3E")`;
 
