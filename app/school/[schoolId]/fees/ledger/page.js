@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState, useMemo } from "react";
-import { Search, BookOpen, Calendar, User, ArrowDown, RotateCcw, Download, FileText, X, Info, CreditCard, Wallet as WalletIcon, CheckCircle2, AlertTriangle, Filter } from "lucide-react";
+import { Search, SearchX, BookOpen, Calendar, User, ArrowDown, RotateCcw, Download, FileText, X, Info, CreditCard, Wallet as WalletIcon, CheckCircle2, AlertTriangle, Filter, BadgeCheck } from "lucide-react";
 import { collection, query, where, orderBy, limit, startAfter, getDocs, Timestamp } from "firebase/firestore";
 import { db } from "@/lib/firebase";
 import { useSchool } from "@/context/SchoolContext";
@@ -15,7 +15,7 @@ import { formatDateSlash, formatMonthYear } from "@/lib/dateUtils";
 const PAGE_SIZE = 50;
 
 export default function FeeLedgerPage() {
-  const { schoolUser, setLoading, currentSession, sessionList, schoolInfo } = useSchool();
+  const { schoolUser, setLoading, currentSession, sessionList, schoolInfo, classData } = useSchool();
   const { branch, branchInfo } = useBranch();
   const [sessionId, setSessionId] = useState(null);
   const [searchType, setSearchType] = useState("date");
@@ -25,6 +25,14 @@ export default function FeeLedgerPage() {
   const [rows, setRows] = useState([]);
   const [lastDoc, setLastDoc] = useState(null);
   const [hasMore, setHasMore] = useState(false);
+  const [searched, setSearched] = useState(false);
+
+  const resetSearchState = () => {
+    setRows([]);
+    setLastDoc(null);
+    setHasMore(false);
+    setSearched(false);
+  };
 
   const [filterType, setFilterType] = useState("all");
   const [filterMode, setFilterMode] = useState("all");
@@ -35,17 +43,18 @@ export default function FeeLedgerPage() {
   }, [currentSession]);
 
   const searchLedger = async (loadMore = false) => {
+    const effectiveEndDate = endDate || startDate;
     if (searchType === "date") {
-      if (!startDate || !endDate) {
-        toast.error("Please select both dates");
+      if (!startDate) {
+        toast.error("Please select a From date");
         return;
       }
       const s = new Date(startDate);
-      const e = new Date(endDate);
+      const e = new Date(effectiveEndDate);
       const diffTime = Math.abs(e - s);
       const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
-      if (diffDays > 2) {
-        toast.error("Date range cannot exceed 3 days");
+      if (diffDays > 4) {
+        toast.error("Date range cannot exceed 5 days");
         return;
       }
     } else if (!queryText) {
@@ -59,8 +68,10 @@ export default function FeeLedgerPage() {
       let q;
 
       if (searchType === "date") {
-        const startTs = Timestamp.fromDate(new Date(new Date(startDate).setHours(0, 0, 0, 0)));
-        const endTs = Timestamp.fromDate(new Date(new Date(endDate).setHours(23, 59, 59, 999)));
+        const rangeStart = startDate <= effectiveEndDate ? startDate : effectiveEndDate;
+        const rangeEnd = startDate <= effectiveEndDate ? effectiveEndDate : startDate;
+        const startTs = Timestamp.fromDate(new Date(new Date(rangeStart).setHours(0, 0, 0, 0)));
+        const endTs = Timestamp.fromDate(new Date(new Date(rangeEnd).setHours(23, 59, 59, 999)));
 
         q = query(
           baseRef,
@@ -86,6 +97,7 @@ export default function FeeLedgerPage() {
       setRows(loadMore ? [...rows, ...data] : data);
       setLastDoc(snap.docs[snap.docs.length - 1] || null);
       setHasMore(snap.docs.length === PAGE_SIZE);
+      setSearched(true);
     } catch (e) {
       console.error(e);
       toast.error("Failed to load ledger");
@@ -129,14 +141,30 @@ export default function FeeLedgerPage() {
           </div>
           <div className="flex flex-wrap gap-2">
             <button
-              onClick={() => generateLedgerPDF({ schoolName: schoolUser?.schoolName, branchInfo, schoolInfo, transactions: filteredRows, filters: { startDate, endDate }, summary })}
+              onClick={() => generateLedgerPDF({
+                schoolName: schoolUser?.schoolName,
+                branchInfo,
+                schoolInfo,
+                transactions: filteredRows,
+                filters: searchType === "date"
+                  ? { startDate, endDate: endDate || startDate }
+                  : { label: `${queryText.toUpperCase()} (${sessionId || ""})` },
+                summary
+              })}
               disabled={!filteredRows.length}
               className="btn-primary flex gap-2"
             >
               <FileText size={16} /> PDF Report
             </button>
             <button
-              onClick={() => exportLedgerToExcel({ rows: filteredRows, schoolName: schoolUser.schoolName, branchName: branchInfo?.name, fromLabel: searchType === "date" ? `${startDate} to ${endDate}` : queryText })}
+              onClick={() => exportLedgerToExcel({
+                rows: filteredRows,
+                schoolName: schoolUser.schoolName,
+                branchName: branchInfo?.name,
+                fromLabel: searchType === "date"
+                  ? (endDate && endDate !== startDate ? `${startDate} to ${endDate}` : startDate)
+                  : queryText
+              })}
               disabled={!filteredRows.length}
               className="btn-outline flex gap-2"
             >
@@ -151,16 +179,16 @@ export default function FeeLedgerPage() {
           <SummaryCard label="Net Balance" value={summary.netBalance} color="primary" />
         </div>
 
-        <div className="bg-(--bg-card) border border-(--border) p-5 rounded-xl shadow-sm space-y-5">
+        <div className="space-y-3">
           <div className="flex flex-col lg:flex-row lg:items-end gap-4">
             <div className="flex-none">
               <label className="text-xs font-semibold text-(--text-muted) uppercase mb-1 block">Search By</label>
-              <div className="flex border border-(--border) w-fit rounded-md overflow-hidden h-10">
-                {["date", "student"].map(t => (
+              <div className="flex border border-(--border) bg-(--bg-card) w-fit rounded-md overflow-hidden h-10">
+                {["student", "date"].map(t => (
                   <button
                     key={t}
-                    onClick={() => { setSearchType(t); setRows([]); setLastDoc(null); }}
-                    className={`px-4 text-sm font-medium transition-colors ${searchType === t ? "bg-(--primary) text-white" : "bg-(--bg) text-(--text-muted) hover:bg-(--bg-soft)"}`}
+                    onClick={() => { setSearchType(t); resetSearchState(); }}
+                    className={`px-4 text-sm font-medium transition-colors ${searchType === t ? "bg-(--primary) text-white" : "bg-(--bg-card) text-(--text-muted) hover:bg-(--bg-soft)"}`}
                   >
                     {t === "date" ? <Calendar size={14} className="inline" /> : <User size={14} className="inline" />}
                     {t === "date" ? "Date" : "App ID"}
@@ -173,11 +201,11 @@ export default function FeeLedgerPage() {
               <div className="grid grid-cols-2 sm:grid-cols-3 flex-1 gap-3">
                 <div>
                   <label className="text-xs font-semibold text-(--text-muted) uppercase mb-1 block">From</label>
-                  <input type="date" className="input w-full" value={startDate} onChange={e => setStartDate(e.target.value)} />
+                  <input type="date" className="input w-full" value={startDate} onChange={e => { setStartDate(e.target.value); resetSearchState(); }} />
                 </div>
                 <div>
-                  <label className="text-xs font-semibold text-(--text-muted) uppercase mb-1 block">To</label>
-                  <input type="date" className="input w-full" value={endDate} onChange={e => setEndDate(e.target.value)} />
+                  <label className="text-xs font-semibold text-(--text-muted) uppercase mb-1 block">To (Optional)</label>
+                  <input type="date" className="input w-full" value={endDate} onChange={e => { setEndDate(e.target.value); resetSearchState(); }} />
                 </div>
                 <div className="col-span-2 sm:col-span-1">
                   <label className="text-xs hidden sm:block opacity-0 mb-1 block">Search</label>
@@ -190,13 +218,13 @@ export default function FeeLedgerPage() {
               <div className="grid grid-cols-1 sm:grid-cols-3 flex-1 gap-3">
                 <div>
                   <label className="text-xs font-semibold text-(--text-muted) uppercase mb-1 block">Session</label>
-                  <select className="input w-full h-10" value={sessionId || ""} onChange={e => setSessionId(e.target.value)}>
+                  <select className="input w-full h-10" value={sessionId || ""} onChange={e => { setSessionId(e.target.value); resetSearchState(); }}>
                     {sessionList?.map(s => <option key={s.id} value={s.id}>{s.id}</option>)}
                   </select>
                 </div>
                 <div>
                   <label className="text-xs font-semibold text-(--text-muted) uppercase mb-1 block">App ID</label>
-                  <input className="input w-full h-10 uppercase" placeholder="A1001" value={queryText} onChange={e => setQueryText(e.target.value)} onKeyDown={e => e.key === "Enter" && searchLedger()} />
+                  <input className="input w-full h-10 uppercase" placeholder="i.e. A25001" value={queryText} onChange={e => { setQueryText(e.target.value); resetSearchState(); }} onKeyDown={e => e.key === "Enter" && searchLedger()} />
                 </div>
                 <div>
                   <label className="text-xs hidden sm:block opacity-0 mb-1 block">Search</label>
@@ -208,7 +236,7 @@ export default function FeeLedgerPage() {
             )}
           </div>
 
-          <div className="pt-4 border-t border-(--border) flex flex-wrap gap-4 items-center">
+          <div className="pt-3 border-t border-(--border) flex flex-wrap gap-3 items-center">
             <div className="flex items-center gap-2">
               <Filter size={14} className="text-(--text-muted)" />
               <span className="text-sm font-medium">Filters:</span>
@@ -229,110 +257,221 @@ export default function FeeLedgerPage() {
           </div>
         </div>
 
-        <div className="bg-(--bg-card) border border-(--border) rounded-xl overflow-hidden shadow-sm">
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm text-left">
-              <thead>
-                <tr className="bg-(--bg-soft) border-b border-(--border)">
-                  <th className="px-5 py-4 font-semibold text-(--text-muted)">Receipt No</th>
-                  <th className="px-5 py-4 font-semibold text-(--text-muted)">Student ID</th>
-                  <th className="px-5 py-4 font-semibold text-(--text-muted)">Date</th>
-                  <th className="px-5 py-4 font-semibold text-(--text-muted)">Mode</th>
-                  <th className="px-5 py-4 font-semibold text-(--text-muted) text-right">Amount</th>
-                  <th className="px-5 py-4 font-semibold text-(--text-muted) text-right">Type</th>
-                  <th className="px-5 py-4 w-10"></th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-(--border)">
-                {filteredRows.length === 0 ? (
-                  <tr>
-                    <td colSpan={7} className="px-5 py-12 text-center text-(--text-muted)">
-                      No transaction records found matching active filters.
-                    </td>
+        {!searched ? (
+          <div className="bg-(--bg-card) border border-(--border) rounded-2xl p-10 text-center flex flex-col items-center">
+            <div className="w-14 h-14 rounded-2xl bg-(--primary-soft) border border-(--primary)/20 text-(--primary) flex items-center justify-center mb-4">
+              <BookOpen size={28} />
+            </div>
+            <h3 className="text-base font-semibold text-(--text)">Search Fee Ledger</h3>
+            <p className="text-xs font-medium text-(--text-muted) mt-1 max-w-md leading-relaxed">
+              Choose a date (or up to a 5-day range) or enter a Student App ID above and click <strong>Search</strong> to inspect fee payments, refunds, and ledger transactions.
+            </p>
+          </div>
+        ) : filteredRows.length === 0 ? (
+          <div className="bg-(--bg-card) border border-(--border) rounded-2xl p-10 text-center flex flex-col items-center">
+            <div className="w-14 h-14 rounded-2xl bg-amber-500/10 border border-amber-500/20 text-amber-600 flex items-center justify-center mb-4">
+              <SearchX size={28} />
+            </div>
+            <h3 className="text-base font-semibold text-(--text)">No Ledger Records Found</h3>
+            <p className="text-xs font-medium text-(--text-muted) mt-1 max-w-md leading-relaxed">
+              No transactions matched your selected {searchType === "date" ? "date range" : "App ID"} and active filters.
+            </p>
+          </div>
+        ) : (
+          <div className="bg-(--bg-card) border border-(--border) rounded-xl overflow-hidden shadow-sm">
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm text-left">
+                <thead>
+                  <tr className="bg-(--bg-soft) border-b border-(--border)">
+                    <th className="px-5 py-4 font-semibold text-(--text-muted)">Receipt No</th>
+                    <th className="px-5 py-4 font-semibold text-(--text-muted)">Student ID</th>
+                    <th className="px-5 py-4 font-semibold text-(--text-muted)">Date</th>
+                    <th className="px-5 py-4 font-semibold text-(--text-muted)">Mode</th>
+                    <th className="px-5 py-4 font-semibold text-(--text-muted) text-right">Amount</th>
+                    <th className="px-5 py-4 font-semibold text-(--text-muted) text-right">Type</th>
+                    <th className="px-5 py-4 w-10"></th>
                   </tr>
-                ) : (
-                  filteredRows.map(r => (
-                    <tr key={r.id} className="hover:bg-(--bg-soft)/50 transition-colors">
-                      <td className="px-5 py-4 font-semibold">{r.receiptNo || formatMonthYear(r.createdMonth) || '--'}</td>
-                      <td className="px-5 py-4 uppercase font-medium">{r.appId || '--'}</td>
-                      <td className="px-5 py-4 text-(--text-muted)">{formatDateSlash(r.createdAt?.toDate())}</td>
-                      <td className="px-5 py-4">
-                        <div className="flex items-center gap-2">
-                          {r.type == "discount" ? '' : r.paymentMode === "cash" ? <WalletIcon size={14} /> : <CreditCard size={14} />}
-                          <span className="capitalize">{r.paymentMode || "N/A"}</span>
-                        </div>
-                      </td>
-                      <td className={`px-5 py-4 text-right font-bold ${r.type === "refund" ? "text-(--status-a-text)" : r.type == "payroll" ? "text-(--status-l-text)" : "text-(--status-p-text)"}`}>
-                        ₹ {Math.abs(r.amount).toLocaleString()}
-                      </td>
-                      <td className="px-5 py-4">
-                        <div className="flex justify-end">
-                          <span className={`px-2.5 py-1 text-[10px] uppercase font-bold rounded-md border ${r.type === "refund" ? "bg-(--status-a-bg) text-(--status-a-text) border-(--status-a-border)" : r.type == "payroll" ? "bg-(--status-o-bg) text-(--status-o-text) border-(--status-o-border)" : "bg-(--status-p-bg) text-(--status-p-text) border-(--status-p-border)"}`}>
-                            {r.type}
-                          </span>
-                        </div>
-                      </td>
-                      <td className="px-5 py-4">
-                        <button onClick={() => setSelectedTransaction(r)} className="text-(--text-muted) hover:text-(--primary) transition-colors p-1">
-                          <Info size={16} />
-                        </button>
+                </thead>
+                <tbody className="divide-y divide-(--border)">
+                  {filteredRows.length === 0 ? (
+                    <tr>
+                      <td colSpan={7} className="px-5 py-12 text-center text-(--text-muted)">
+                        No transaction records found matching active filters.
                       </td>
                     </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
-          </div>
-          {hasMore && (
-            <div className="p-4 border-t border-(--border) flex justify-center">
-              <button onClick={() => searchLedger(true)} className="btn-secondary flex items-center gap-2 text-xs font-semibold px-6">
-                Load More Records <ArrowDown size={14} />
-              </button>
+                  ) : (
+                    filteredRows.map(r => (
+                      <tr key={r.id} className="hover:bg-(--bg-soft)/50 transition-colors">
+                        <td className="px-5 py-4 font-semibold">{r.receiptNo || formatMonthYear(r.createdMonth) || '--'}</td>
+                        <td className="px-5 py-4 uppercase font-medium">{r.appId || '--'}</td>
+                        <td className="px-5 py-4 text-(--text-muted)">{formatDateSlash(r.createdAt?.toDate())}</td>
+                        <td className="px-5 py-4">
+                          <div className="flex items-center gap-2">
+                            {r.type == "discount" ? '' : r.paymentMode === "cash" ? <WalletIcon size={14} /> : <CreditCard size={14} />}
+                            <span className="capitalize">{r.paymentMode || "N/A"}</span>
+                          </div>
+                        </td>
+                        <td className={`px-5 py-4 text-right font-bold ${r.type === "refund" ? "text-(--status-a-text)" : r.type == "payroll" ? "text-(--status-l-text)" : "text-(--status-p-text)"}`}>
+                          ₹ {Math.abs(r.amount).toLocaleString()}
+                        </td>
+                        <td className="px-5 py-4">
+                          <div className="flex justify-end">
+                            <span className={`px-2.5 py-1 text-[10px] uppercase font-bold rounded-md border ${r.type === "refund" ? "bg-(--status-a-bg) text-(--status-a-text) border-(--status-a-border)" : r.type == "payroll" ? "bg-(--status-o-bg) text-(--status-o-text) border-(--status-o-border)" : "bg-(--status-p-bg) text-(--status-p-text) border-(--status-p-border)"}`}>
+                              {r.type}
+                            </span>
+                          </div>
+                        </td>
+                        <td className="px-5 py-4">
+                          <button onClick={() => setSelectedTransaction(r)} className="text-(--text-muted) hover:text-(--primary) transition-colors p-1">
+                            <Info size={16} />
+                          </button>
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
             </div>
-          )}
-        </div>
+            {hasMore && (
+              <div className="p-4 border-t border-(--border) flex justify-center">
+                <button onClick={() => searchLedger(true)} className="btn-secondary flex items-center gap-2 text-xs font-semibold px-6">
+                  Load More Records <ArrowDown size={14} />
+                </button>
+              </div>
+            )}
+          </div>
+        )}
       </div>
 
-      {selectedTransaction && (
-        <div className="fixed inset-0 bg-black/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-          <div className="bg-(--bg-card) border border-(--border) w-full max-w-2xl rounded-2xl shadow-2xl overflow-hidden animate-in zoom-in-95 duration-200">
-            <div className="px-6 py-4 flex items-center justify-between border-b border-(--border) bg-(--bg-soft)">
-              <h3 className="font-bold text-lg">Transaction Details</h3>
-              <button onClick={() => setSelectedTransaction(null)} className="p-1.5 hover:bg-(--border) rounded-full transition-colors">
-                <X size={20} />
-              </button>
-            </div>
-            <div className="p-6 space-y-4">
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <p className="text-[10px] font-bold text-(--text-muted) uppercase tracking-wider">{selectedTransaction.type == "payroll" ? "Payrun Month" : "Receipt No"}</p>
-                  <p className="font-semibold">{selectedTransaction.receiptNo || formatMonthYear(selectedTransaction.createdMonth)}</p>
-                </div>
-                <div>
-                  <p className="text-[10px] font-bold text-(--text-muted) uppercase tracking-wider">Date & Time</p>
-                  <p className="font-semibold">{selectedTransaction.createdAt?.toDate().toLocaleString()}</p>
-                </div>
+      {selectedTransaction && (() => {
+        const isRefund = selectedTransaction.type === "refund";
+        const isPayroll = selectedTransaction.type === "payroll";
+        const amt = Math.abs(Number(selectedTransaction.amount || 0));
+        const clsObj = classData?.find(c => c.id === selectedTransaction.className);
+        const secObj = clsObj?.sections?.find(s => s.id === selectedTransaction.section);
+        const classLabel = clsObj ? `${clsObj.name}${secObj?.name ? ` ${secObj.name}` : ""}` : "";
+        const dateText = selectedTransaction.createdAt?.toDate
+          ? `${formatDateSlash(selectedTransaction.createdAt.toDate())} - ${selectedTransaction.createdAt.toDate().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`
+          : "-";
+
+        return (
+          <div
+            onClick={() => setSelectedTransaction(null)}
+            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs animate-in fade-in duration-200"
+          >
+            <div
+              onClick={e => e.stopPropagation()}
+              className="bg-(--bg-card) border border-(--border) w-full max-w-lg max-h-[90vh] flex flex-col rounded-2xl shadow-xl overflow-hidden animate-in zoom-in-95 duration-200"
+            >
+              <div
+                className={`relative p-5 border-b text-center space-y-1 shrink-0 ${
+                  isRefund
+                    ? "border-red-500/20 bg-red-500/10"
+                    : isPayroll
+                      ? "border-(--primary)/20 bg-(--primary-soft)"
+                      : "border-emerald-500/20 bg-emerald-500/10"
+                }`}
+              >
+                <button
+                  type="button"
+                  onClick={() => setSelectedTransaction(null)}
+                  className="absolute top-3.5 right-3.5 p-1.5 rounded-lg hover:bg-black/10 text-(--text-muted) transition cursor-pointer"
+                >
+                  <X size={17} />
+                </button>
+                {isRefund ? (
+                  <AlertTriangle size={34} className="text-red-600 mx-auto" />
+                ) : (
+                  <BadgeCheck size={34} className={isPayroll ? "text-(--primary) mx-auto" : "text-emerald-600 mx-auto"} />
+                )}
+                <h3 className="font-semibold text-lg text-(--text) mb-0">Transaction Summary</h3>
+                <p className="text-xs font-medium text-(--text-muted)">
+                  {isPayroll ? "Payrun" : "Receipt"}:{" "}
+                  <span className="font-semibold text-(--text)">
+                    {selectedTransaction.receiptNo || formatMonthYear(selectedTransaction.createdMonth) || "-"}
+                  </span>
+                </p>
               </div>
-              <div className="pt-4 border-t border-(--border)">
-                <p className="text-[10px] font-bold text-(--text-muted) uppercase tracking-wider">Remark / Note</p>
-                <p className="text-sm mt-1">{selectedTransaction.remark || "N/A"}</p>
-              </div>
-              <div className="pt-4 border-t border-(--border) bg-(--bg-soft)/50 -mx-6 px-6 py-4">
-                <p className="text-[10px] font-bold text-(--text-muted) uppercase tracking-wider">Processed By</p>
-                <div className="flex items-center gap-3 mt-2">
-                  <div className="w-8 h-8 rounded-full bg-(--primary) text-white flex items-center justify-center text-xs font-bold uppercase">
-                    {selectedTransaction.createdBy?.name?.[0] || "U"}
-                  </div>
+
+              <div className="p-5 space-y-3.5 flex-1 overflow-y-auto text-sm">
+                <div className="flex items-center justify-between p-3.5 rounded-xl bg-(--bg) border border-(--border)">
                   <div>
-                    <p className="text-sm font-bold">{selectedTransaction.createdBy?.name || "System"}</p>
-                    <p className="text-[10px] text-(--text-muted) uppercase">{selectedTransaction.createdBy?.role || "Admin"}</p>
+                    <p className="text-[11px] uppercase tracking-wide font-medium text-(--text-muted)">
+                      {isRefund ? "Amount Refunded" : isPayroll ? "Payroll Disbursed" : "Amount Paid"}
+                    </p>
+                    <p className={`font-semibold text-lg tabular-nums ${isRefund ? "text-red-600" : isPayroll ? "text-(--primary)" : "text-emerald-600"}`}>
+                      ₹{amt.toLocaleString()}
+                    </p>
+                  </div>
+                  <div className="text-right">
+                    <p className="text-[11px] uppercase tracking-wide font-medium text-(--text-muted)">Payment Mode</p>
+                    <p className="font-semibold text-sm text-(--text) uppercase">
+                      {selectedTransaction.paymentMode || "CASH"}
+                    </p>
+                    {selectedTransaction.paymentRefNo && (
+                      <p className="text-[11px] font-medium text-(--text-muted) font-mono mt-0.5">
+                        {selectedTransaction.paymentMode === "cheque" ? "Cheque No" : "Txn ID"}: {selectedTransaction.paymentRefNo}
+                      </p>
+                    )}
                   </div>
                 </div>
+
+                <div className="p-3.5 rounded-xl bg-(--bg) border border-(--border) space-y-2.5">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="space-y-1 text-xs min-w-0">
+                      {(selectedTransaction.studentName || selectedTransaction.appId) && (
+                        <p className="font-semibold text-sm text-(--text) capitalize truncate">
+                          {selectedTransaction.studentName || "Student"}{" "}
+                          {selectedTransaction.appId ? `(${selectedTransaction.appId})` : ""}
+                        </p>
+                      )}
+                      {classLabel && (
+                        <p className="text-[11px] font-medium text-(--text-muted)">Class {classLabel}</p>
+                      )}
+                      <p className="text-[11px] font-medium text-(--text-muted)">{dateText}</p>
+                      <p className="text-[11px] font-medium text-(--text-muted)">
+                        Processed by:{" "}
+                        <span className="font-semibold text-(--text)">
+                          {selectedTransaction.createdBy?.name || "System"}
+                        </span>
+                        {selectedTransaction.createdBy?.role ? ` (${selectedTransaction.createdBy.role})` : ""}
+                      </p>
+                    </div>
+                    <span
+                      className={`px-2.5 py-1 text-[10px] uppercase font-semibold rounded-md border shrink-0 ${
+                        isRefund
+                          ? "bg-(--status-a-bg) text-(--status-a-text) border-(--status-a-border)"
+                          : isPayroll
+                            ? "bg-(--status-o-bg) text-(--status-o-text) border-(--status-o-border)"
+                            : "bg-(--status-p-bg) text-(--status-p-text) border-(--status-p-border)"
+                      }`}
+                    >
+                      {selectedTransaction.type}
+                    </span>
+                  </div>
+
+                  {selectedTransaction.remark && (
+                    <div className="pt-2.5 border-t border-(--border) text-xs">
+                      <p className="text-[10px] uppercase tracking-wide font-semibold text-(--text-muted)">Remark / Note</p>
+                      <p className="font-medium text-(--text) mt-0.5">{selectedTransaction.remark}</p>
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              <div className="px-5 py-3.5 border-t border-(--border) bg-(--bg)/50 flex justify-end shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setSelectedTransaction(null)}
+                  className="btn-primary w-full py-2 text-sm font-semibold cursor-pointer"
+                >
+                  Done
+                </button>
               </div>
             </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
     </RequirePermission>
   );
 }

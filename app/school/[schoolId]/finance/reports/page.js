@@ -35,8 +35,8 @@ import RequirePermission from "@/components/school/RequirePermission";
 import { toast } from "react-toastify";
 import { formatMonth, formatMonthMMYYYYToYYYYMM } from "@/lib/dateUtils";
 import { buildMonthsForSession } from "@/lib/school/fees/monthUtil";
-import { generateFinanceReportPDF } from "@/lib/exports/finance/exportFinanceReportPdf";
 import { exportFinanceReportToExcel } from "@/lib/exports/finance/exportFinanceReportExcel";
+import FinancePdfReportsModal from "@/components/school/finance/FinancePdfReportsModal";
 import { canManage } from "@/lib/school/permissionUtils";
 
 const COLORS = ["#10b981", "#3b82f6", "#f59e0b", "#ef4444", "#8b5cf6", "#ec4899"];
@@ -52,6 +52,7 @@ export default function FinanceReportsPage() {
   const [trend, setTrend] = useState([]);
   const [pieData, setPieData] = useState([]);
   const [searched, setSearched] = useState(false);
+  const [showPdfModal, setShowPdfModal] = useState(false);
 
   const loadMonth = async () => {
     setLoading(true);
@@ -274,7 +275,13 @@ export default function FinanceReportsPage() {
                 type="month"
                 className="input w-full h-10"
                 value={month && formatMonthMMYYYYToYYYYMM(month)}
-                onChange={(e) => setMonth(formatMonth(new Date(e.target.value)))}
+                onChange={(e) => {
+                  if (!e.target.value) return;
+                  setMonth(formatMonth(new Date(e.target.value)));
+                  setSummary(null);
+                  setTrend([]);
+                  setSearched(false);
+                }}
               />
             </div>
           ) : (
@@ -283,7 +290,12 @@ export default function FinanceReportsPage() {
               <select
                 className="input w-full h-10"
                 value={sessionId}
-                onChange={(e) => setSessionId(e.target.value)}
+                onChange={(e) => {
+                  setSessionId(e.target.value);
+                  setSummary(null);
+                  setTrend([]);
+                  setSearched(false);
+                }}
               >
                 <option value="">Select Session</option>
                 {sessionList.map((s) => (
@@ -297,22 +309,23 @@ export default function FinanceReportsPage() {
           </button>
 
           <div className="flex items-center justify-end gap-1">
-            <div className="flex items-center gap-1 bg-(--bg-card) rounded-lg border border-(--border) w-fit">
+            <div className="flex items-center gap-1 bg-(--bg-card) rounded-lg border border-(--border) p-1 w-fit">
               <button
-                onClick={() => generateFinanceReportPDF({ schoolName: schoolUser?.schoolName, branchInfo, summary, trend, mode, label: mode === 'month' ? month : sessionId })}
-                className="p-2 text-(--text-muted) hover:text-(--primary) hover:bg-(--primary-soft) rounded-md transition-all"
-                title="Export PDF"
-                disabled={!summary}
+                type="button"
+                onClick={() => setShowPdfModal(true)}
+                className="px-3 py-2 text-xs font-semibold text-(--primary) bg-(--primary-soft) hover:bg-(--primary) hover:text-white rounded-md transition-all flex items-center gap-1.5 cursor-pointer"
+                title="PDF Reports"
               >
-                <FileText size={18} /> PDF
+                <FileText size={15} /> PDF Reports
               </button>
               <button
+                type="button"
                 onClick={() => exportFinanceReportToExcel({ summary, trend, mode, label: mode === 'month' ? month : sessionId, branchInfo })}
-                className="p-2 text-(--text-muted) hover:text-green-600 hover:bg-(--status-p-bg) rounded-md transition-all"
+                className="px-3 py-2 text-xs font-semibold text-(--text-muted) hover:text-green-600 hover:bg-(--status-p-bg) rounded-md transition-all flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
                 title="Export Excel"
                 disabled={!summary}
               >
-                <FileSpreadsheet size={18} /> Excel
+                <FileSpreadsheet size={15} /> Excel
               </button>
             </div>
           </div>
@@ -489,6 +502,13 @@ export default function FinanceReportsPage() {
           </div>
         )}
       </div>
+      <FinancePdfReportsModal
+        open={showPdfModal}
+        onClose={() => setShowPdfModal(false)}
+        initialMonth={month}
+        initialSessionId={sessionId}
+        prefetchedFinance={summary ? { mode, label: mode === "month" ? month : sessionId, summary, trend } : null}
+      />
     </RequirePermission>
   );
 }
