@@ -115,7 +115,7 @@ export default function PublicReceiptPage() {
   const classSection = `${student.className || ""} ${student.sectionName && student.sectionName !== "-" ? student.sectionName : ""}`.trim() || "-";
 
   return (
-    <div className="min-h-screen bg-emerald-100 dark:bg-emerald-950/40 flex items-center justify-center px-3 py-0.5 sm:p-4">
+    <div className="min-h-[100dvh] bg-emerald-950/40 flex items-center justify-center px-3 py-2 sm:p-4">
       <div className="w-full max-w-lg bg-(--bg-card) rounded-xl shadow-xl overflow-hidden">
         <div className="px-4 pt-5.5 pb-4 sm:p-5 border-b border-emerald-500/20 bg-emerald-500/10 text-center space-y-2">
           <BadgeCheck size={34} className="text-emerald-600 mx-auto mb-2" />
@@ -126,8 +126,8 @@ export default function PublicReceiptPage() {
           <p className="text-xs font-mono font-bold text-emerald-700 break-all">{receipt.receiptNo}</p>
         </div>
 
-        <div className="p-4 sm:p-5 space-y-3 text-sm">
-          <div className="flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-lg bg-(--bg) border border-(--border)">
+        <div className="p-4 sm:p-5 space-y-2 text-sm">
+          <div className="flex items-center justify-between gap-2 px-3.5 pt-2.5 pb-2 rounded-lg bg-(--bg) border border-(--border)">
             <div>
               <p className="text-[11px] uppercase tracking-wide font-medium text-(--text-muted)">Amount Paid</p>
               <p className="font-bold text-xl text-emerald-600 tabular-nums">
@@ -154,7 +154,7 @@ export default function PublicReceiptPage() {
             </div>
           </div>
 
-          <div className="px-3.5 py-2.5 rounded-lg bg-(--bg) border border-(--border) space-y-1 text-xs">
+          <div className="px-3.5 pt-2.5 pb-2 rounded-lg bg-(--bg) border border-(--border) space-y-1 text-xs">
             <div className="flex items-center justify-between gap-2">
               <span className="text-(--text-muted) font-medium">Date &amp; Time</span>
               <span className="font-semibold text-(--text)">{dateText}</span>
