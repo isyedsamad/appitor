@@ -51,13 +51,78 @@ async function handleCron(req) {
     const field = type === "attendance" ? "attendanceEnabled" : "feeEnabled";
     const schedSnap = await adminDb.collection("whatsapp_principal_schedules").where(field, "==", true).get();
 
+    const targetMap = new Map();
+    schedSnap.docs.forEach(d => {
+      const data = d.data() || {};
+      const bId = data.branchId || d.id;
+      if (data.schoolId && bId) {
+        targetMap.set(bId, {
+          schoolId: data.schoolId,
+          branchId: bId,
+          phone: data.phone || "",
+          phones: data.phones || [],
+        });
+      }
+    });
+
+    try {
+      const cgSnap = await adminDb
+        .collectionGroup("branches")
+        .where(`principalSummary.${field}`, "==", true)
+        .get();
+      cgSnap.docs.forEach(d => {
+        const bId = d.id;
+        const sId = d.ref.parent?.parent?.id;
+        const ps = d.data()?.principalSummary || {};
+        if (sId && bId && !targetMap.has(bId)) {
+          targetMap.set(bId, {
+            schoolId: sId,
+            branchId: bId,
+            phone: ps.phone || "",
+            phones: ps.phones || [],
+            needsBackfill: ps,
+          });
+        }
+      });
+    } catch {
+      const schoolsSnap = await adminDb.collection("schools").get();
+      await Promise.all(
+        schoolsSnap.docs.map(async sDoc => {
+          const bSnap = await sDoc.ref
+            .collection("branches")
+            .where(`principalSummary.${field}`, "==", true)
+            .get();
+          bSnap.docs.forEach(d => {
+            const bId = d.id;
+            const ps = d.data()?.principalSummary || {};
+            if (!targetMap.has(bId)) {
+              targetMap.set(bId, {
+                schoolId: sDoc.id,
+                branchId: bId,
+                phone: ps.phone || "",
+                phones: ps.phones || [],
+                needsBackfill: ps,
+              });
+            }
+          });
+        })
+      );
+    }
+
     const triggerKey = type === "attendance" ? "principal_attendance_summary" : "principal_fee_summary";
     const tpl = PRINCIPAL_SUMMARY_TEMPLATES.find(t => t.key === triggerKey);
     const systemUser = { uid: "system-cron", name: "Daily Auto Summary", role: "system" };
 
     const results = [];
-    for (const docSnap of schedSnap.docs) {
-      const { schoolId, branchId, phone, phones } = docSnap.data();
+    for (const target of targetMap.values()) {
+      const { schoolId, branchId, phone, phones, needsBackfill } = target;
+      if (needsBackfill) {
+        adminDb
+          .collection("whatsapp_principal_schedules")
+          .doc(branchId)
+          .set({ schoolId, branchId, ...needsBackfill }, { merge: true })
+          .catch(() => {});
+      }
       const rawPhones = Array.isArray(phones) && phones.length > 0 ? phones : (phone ? [phone] : []);
       const validPhones = Array.from(new Set(rawPhones.map(p => normalizePhone(p)).filter(Boolean))).slice(0, 3);
       if (!schoolId || !branchId || validPhones.length === 0) {
@@ -132,10 +197,16 @@ async function handleCron(req) {
           languageCode: tpl.languageCode || "en",
           recipients: validPhones.map((p, idx) => ({ id: `principal_${idx + 1}`, name: `Principal ${idx + 1}`, phone: p })),
           buildParams: () => paramsList,
-          idempotencyKey: `principal_${type}_${branchId}_${dateStr}`,
+          idempotencyKey: force ? "" : `principal_${type}_${branchId}_${dateStr}`,
           chargePoints: false,
         });
-        results.push({ branchId, status: res.duplicate ? "duplicate" : "sent", sentCount: res.sentCount });
+        results.push({
+          branchId,
+          status: res.duplicate ? "duplicate" : res.sentCount > 0 ? "sent" : "failed",
+          sentCount: res.sentCount || 0,
+          failedCount: res.failedCount || 0,
+          ...(res.failedSample?.length ? { errors: res.failedSample } : {}),
+        });
       } catch (err) {
         results.push({ branchId, status: "error", message: err.message });
       }
