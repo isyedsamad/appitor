@@ -115,10 +115,10 @@ export default function PublicReceiptPage() {
   const classSection = `${student.className || ""} ${student.sectionName && student.sectionName !== "-" ? student.sectionName : ""}`.trim() || "-";
 
   return (
-    <div className="min-h-screen bg-emerald-100 dark:bg-emerald-950/40 flex items-center justify-center px-3 py-1.5 sm:p-4">
+    <div className="min-h-screen bg-emerald-100 dark:bg-emerald-950/40 flex items-center justify-center px-3 py-0.5 sm:p-4">
       <div className="w-full max-w-lg bg-(--bg-card) rounded-xl shadow-xl overflow-hidden">
         <div className="px-4 pt-5.5 pb-4 sm:p-5 border-b border-emerald-500/20 bg-emerald-500/10 text-center space-y-2">
-          <BadgeCheck size={34} className="text-emerald-600 mx-auto mb-1" />
+          <BadgeCheck size={34} className="text-emerald-600 mx-auto mb-2" />
           <h1 className="font-bold text-lg text-(--text) mb-0">Payment Receipt</h1>
           <p className="text-sm font-semibold text-(--text) mb-0">
             {school.name}
@@ -127,11 +127,11 @@ export default function PublicReceiptPage() {
         </div>
 
         <div className="p-4 sm:p-5 space-y-3 text-sm">
-          <div className="flex items-center justify-between gap-2 p-3.5 rounded-lg bg-(--bg) border border-(--border)">
+          <div className="flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-lg bg-(--bg) border border-(--border)">
             <div>
               <p className="text-[11px] uppercase tracking-wide font-medium text-(--text-muted)">Amount Paid</p>
               <p className="font-bold text-xl text-emerald-600 tabular-nums">
-                ₹{Number(receipt.paidAmount || 0).toLocaleString()}
+                ₹ {Number(receipt.paidAmount || 0).toLocaleString()}
               </p>
             </div>
             <div className="text-right">
@@ -140,11 +140,11 @@ export default function PublicReceiptPage() {
             </div>
           </div>
 
-          <div className="p-3.5 sm:p-4 rounded-lg bg-(--bg) border border-(--border) flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+          <div className="px-3.5 py-2.5 sm:p-4 rounded-lg bg-(--bg) border border-(--border) flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
             <div className="min-w-0">
               <p className="text-[10px] uppercase tracking-wide font-semibold text-(--text-muted)">Student</p>
               <p className="text-base font-bold text-(--text) capitalize wrap-break-word -mb-0.5">{student.name}</p>
-              <p className="text-xs font-mono font-bold text-(--primary)">{student.appId}</p>
+              <p className="text-xs font-bold text-(--primary)">{student.appId}</p>
             </div>
             <div className="flex sm:flex-col items-center sm:items-end justify-between sm:justify-center gap-1 pt-2 sm:pt-0 border-t sm:border-t-0 border-(--border) shrink-0">
               <p className="text-[10px] uppercase tracking-wide font-semibold text-(--text-muted)">Class &amp; Section</p>
@@ -154,7 +154,7 @@ export default function PublicReceiptPage() {
             </div>
           </div>
 
-          <div className="p-3.5 rounded-lg bg-(--bg) border border-(--border) space-y-1 text-xs">
+          <div className="px-3.5 py-2.5 rounded-lg bg-(--bg) border border-(--border) space-y-1 text-xs">
             <div className="flex items-center justify-between gap-2">
               <span className="text-(--text-muted) font-medium">Date &amp; Time</span>
               <span className="font-semibold text-(--text)">{dateText}</span>
@@ -184,7 +184,7 @@ export default function PublicReceiptPage() {
           </div>
 
           {receipt.items?.length > 0 && (
-            <div className="p-3.5 rounded-lg bg-(--bg) border border-(--border) space-y-2 text-xs">
+            <div className="px-3.5 py-2.5 rounded-lg bg-(--bg) border border-(--border) space-y-2 text-xs">
               <p className="text-[10px] uppercase tracking-wide font-semibold text-(--text-muted)">
                 Included in this Receipt
               </p>
