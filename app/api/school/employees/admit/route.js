@@ -19,8 +19,8 @@ export async function POST(req) {
     const primaryBranch = branchIds[0];
     const user = await verifyUser(req, "employee.admit.manage", false, primaryBranch);
 
-    const branchRef = adminDb.collection("branches").doc(primaryBranch);
     const schoolRef = adminDb.collection("schools").doc(user.schoolId);
+    const branchRef = schoolRef.collection("branches").doc(primaryBranch);
 
     const cleanName = name.replace(/\s+/g, '').toLowerCase().slice(0, 4);
     const last4Mobile = mobile.slice(-4);
@@ -71,6 +71,12 @@ export async function POST(req) {
         .collection("meta")
         .doc("employees");
 
+      const latestBranchSnap = await tx.get(branchRef);
+      const latestCounter = latestBranchSnap.data()?.employeeCounter || 0;
+      if (latestCounter !== (nextCounter - 1)) {
+        throw new Error("Employee counter updated concurrently. Please try again.");
+      }
+
       const metaSnap = await tx.get(metaEmployeesRef);
 
       const baseEmployeeData = {
@@ -99,6 +105,8 @@ export async function POST(req) {
         ...baseEmployeeData,
         password: generatedPassword,
       });
+
+      tx.update(branchRef, { employeeCounter: nextCounter });
 
       await incrementEmployeeCount(tx, adminDb, user.schoolId, primaryBranch, 1);
 

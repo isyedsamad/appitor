@@ -15,7 +15,7 @@ export async function POST(req) {
     }
 
     const schoolRef = adminDb.collection("schools").doc(user.schoolId);
-    const branchRef = adminDb.collection("branches").doc(branch);
+    const branchRef = schoolRef.collection("branches").doc(branch);
     const schoolSnap = await schoolRef.get();
     const branchSnap = await branchRef.get();
     if (!schoolSnap.exists || !branchSnap.exists) {
